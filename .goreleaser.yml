@@ -57,4 +57,23 @@ release:
       name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
 
 changelog:
-  disable: true
+  disable: false
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '(?i)^.*?feat(\([^)]*\))?:'
+      order: 0
+    - title: Bug fixes
+      regexp: '(?i)^.*?fix(\([^)]*\))?:'
+      order: 1
+    - title: Other
+      order: 999
+  filters:
+    exclude:
+      - '^docs(\([^)]*\))?:'
+      - '^test(\([^)]*\))?:'
+      - '^chore(\([^)]*\))?:'
+      - '^ci(\([^)]*\))?:'
+      - '^refactor(\([^)]*\))?:'
+      - '^style(\([^)]*\))?:'
+      - '^Merge '
