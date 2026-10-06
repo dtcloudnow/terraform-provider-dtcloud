@@ -41,6 +41,8 @@ type fakeVM struct {
 	// verifyPolls counts how many reads report VERIFY_RESIZE after a resize. The
 	// platform parks the VM there and settles it on its own, with no confirm step.
 	verifyPolls int
+	// busyPolls counts the reads that report a reboot in progress.
+	busyPolls int
 
 	ifaces  []*fakeIface
 	volumes []*fakeVol
@@ -64,6 +66,8 @@ type fakeVol struct {
 	ID   string
 	Name string
 	Size int
+	// keep is the boot mapping's delete_on_termination = false.
+	keep bool
 
 	// status is what the volume's own details endpoint reports. settleReads counts
 	// the reads it stays in `detaching` — the real platform takes minutes, and a
@@ -89,11 +93,14 @@ type fakeVMAPI struct {
 	detachRevertsLeft int
 
 	createdNames []string
-	renames      int
-	resizes      int
-	powerOps     []string
-	hotPlugOps   int
-	nextPort     int
+	// deletesWhileBusy counts deletes that arrived mid-transition.
+	deletesWhileBusy int
+	createTypes      []string
+	renames          int
+	resizes          int
+	powerOps         []string
+	hotPlugOps       int
+	nextPort         int
 }
 
 func newFakeVMAPI() *fakeVMAPI {
@@ -191,8 +198,12 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 			PortSecurityEnabled bool           `json:"port_security_enabled"`
 		} `json:"networks"`
 		BlockDeviceMapping []struct {
-			BootIndex int `json:"boot_index"`
+			BootIndex           int     `json:"boot_index"`
+			SourceType          string  `json:"source_type"`
+			VolumeType          *string `json:"volume_type"`
+			DeleteOnTermination bool    `json:"delete_on_termination"`
 		} `json:"block_device_mapping_v2"`
+		Type          string `json:"type"`
 		EnableHotPlug *bool  `json:"enableHotPlug"`
 		UserData      string `json:"user_data"`
 	}
@@ -228,6 +239,15 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// An existing volume already has a type; Nova refuses one in the mapping.
+	for _, b := range body.BlockDeviceMapping {
+		if b.SourceType == "volume" && b.VolumeType != nil {
+			acctest.WriteJSON(w, http.StatusBadRequest, map[string]any{"badRequest": map[string]any{
+				"code": 400, "message": "Block Device Mapping is Invalid: Specifying volume type to existing volume is not supported."}})
+			return
+		}
+	}
+
 	// user_data has to arrive base64-encoded; a raw document is refused.
 	userData, err := base64.StdEncoding.DecodeString(body.UserData)
 	if err != nil {
@@ -237,6 +257,7 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	f.mu.Lock()
+	f.createTypes = append(f.createTypes, body.Type)
 	id := fmt.Sprintf("%s-%d", fakeVMID, len(f.vms))
 	f.nextPort++
 	f.vms[id] = &fakeVM{
@@ -254,7 +275,7 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 			PortSec:   body.Networks[0].PortSecurityEnabled,
 			SecGroups: derefStrings(body.Networks[0].SecurityGroups),
 		}},
-		volumes:  []*fakeVol{{ID: "vol-boot", Name: body.Name + "-boot", Size: 20}},
+		volumes:  []*fakeVol{{ID: "vol-boot", Name: body.Name + "-boot", Size: 20, keep: !body.BlockDeviceMapping[0].DeleteOnTermination}},
 		hotPlug:  body.EnableHotPlug != nil && *body.EnableHotPlug,
 		userData: string(userData),
 	}
@@ -358,6 +379,9 @@ func (f *fakeVMAPI) details(w http.ResponseWriter, id string) {
 	case v.pollsLeft > 0:
 		v.pollsLeft--
 		body = f.detailsBody(id, "BUILD", "spawning")
+	case v.busyPolls > 0:
+		v.busyPolls--
+		body = f.detailsBody(id, "REBOOT", "rebooting")
 	case f.failWithError:
 		body = f.detailsBody(id, "ERROR", "")
 		// `fault` is the only thing that says why a build failed, so reporting it
@@ -405,6 +429,9 @@ func (f *fakeVMAPI) delete(w http.ResponseWriter, id string) {
 	f.mu.Lock()
 	v, ok := f.vms[id]
 	if ok {
+		if v.busyPolls > 0 || v.pollsLeft > 0 {
+			f.deletesWhileBusy++
+		}
 		v.deleted = true
 	}
 	f.mu.Unlock()
@@ -516,7 +543,7 @@ func (f *fakeVMAPI) listVolumes(w http.ResponseWriter, id string) {
 			}
 			out = append(out, map[string]any{
 				"id": vol.ID, "name": vol.Name, "storagePolicy": "standard",
-				"size": vol.Size, "deleteOnTermination": vol.ID == "vol-boot",
+				"size": vol.Size, "deleteOnTermination": vol.ID == "vol-boot" && !vol.keep,
 			})
 		}
 	}) {

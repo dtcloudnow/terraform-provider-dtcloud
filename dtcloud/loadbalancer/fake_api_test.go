@@ -3,6 +3,7 @@ package loadbalancer_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,6 +20,8 @@ type fakeLB struct {
 	Enabled     bool
 	FlavorID    string
 	deleted     bool
+	// errored puts the load balancer in the platform's final Error state.
+	errored bool
 	// settlePolls delays the move to ACTIVE, so the waiters are exercised.
 	settlePolls int
 	// dirty is set by every change and cleared by a details read. It stands in for
@@ -43,6 +46,9 @@ type fakeListener struct {
 	ConnLimit    int
 	DefaultPool  string
 	AllowedCIDRs []string
+	// Milliseconds, as the listener endpoint takes them.
+	TimeoutClientData, TimeoutMemberConnect, TimeoutMemberData int
+	InsertHeaders                                              map[string]any
 }
 
 type fakePool struct {
@@ -64,6 +70,8 @@ type fakeMember struct {
 	VMName  string
 	Address string
 	State   string
+	// Port is stored and never reported: the member list leaves it out.
+	Port int
 }
 
 // candidateVMs is the fake's inventory of VMs, shared by the candidate lookup
@@ -87,26 +95,29 @@ type fakeMonitor struct {
 	URLPath        string
 }
 
+// fakeBP is what a balancing pool is on the platform: an index over a real
+// listener, pool (whose id the balancing pool shares) and health monitor, each
+// reachable through its own endpoint.
 type fakeBP struct {
-	ID          string
-	ListenerID  string
-	MonitorID   string
-	LBProtocol  string
-	LBPort      int
-	BEProtocol  string
-	BEPort      int
-	MemberCount int
+	ID         string
+	ListenerID string
+	MonitorID  string
+}
 
-	// Reported only by the details endpoint, which is how the fake proves the read
-	// uses it: a list-only read would leave these empty.
-	Algorithm     string
-	StickySession bool
-	Type          string
-	URLPath       string
-	Interval      int
-	Timeout       int
-	Healthy       int
-	Unhealthy     int
+func (f *fakeLBAPI) bpParts(lb *fakeLB, b *fakeBP) (*fakeListener, *fakePool, *fakeMonitor) {
+	var l *fakeListener
+	for _, x := range lb.listeners {
+		if x.ID == b.ListenerID {
+			l = x
+		}
+	}
+	var h *fakeMonitor
+	for _, x := range lb.monitors {
+		if x.ID == b.MonitorID {
+			h = x
+		}
+	}
+	return l, f.findPool(lb, b.ID), h
 }
 
 // fakeLBAPI stands in for the load balancer routes.
@@ -115,11 +126,30 @@ type fakeLBAPI struct {
 	lbs map[string]*fakeLB
 	seq int
 
+	// fips are the project's floating IPs, attached to a load balancer's VIP or
+	// to nothing.
+	fips []*fakeFIP
+
 	// buildPolls is how many reads report PENDING_CREATE before ACTIVE.
 	buildPolls int
 
 	creates int
 	updates int
+}
+
+type fakeFIP struct {
+	ID      string
+	Address string
+	LBID    string
+}
+
+func (f *fakeLBAPI) fipOf(lbID string) string {
+	for _, fip := range f.fips {
+		if fip.LBID == lbID {
+			return fip.Address
+		}
+	}
+	return ""
 }
 
 func newFakeLBAPI() *fakeLBAPI {
@@ -139,6 +169,13 @@ func (f *fakeLBAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Not part of this service, but answered so a stray call does not fail a test.
 	if r.Method == http.MethodGet && r.URL.Path == "/openstack/flavors/loadbalancer" {
 		acctest.WriteJSON(w, http.StatusOK, []map[string]any{{"id": "lb-flavor", "name": "lb-small"}})
+		return
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/openstack/floatingips") {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.serveFIPs(w, r)
 		return
 	}
 
@@ -232,6 +269,11 @@ func (f *fakeLBAPI) mutableLB(w http.ResponseWriter, id string) *fakeLB {
 	if lb == nil {
 		return nil
 	}
+	if lb.errored {
+		acctest.WriteJSON(w, http.StatusConflict, map[string]any{
+			"errorMessage": fmt.Sprintf("Load Balancer %s is immutable and cannot be updated.", id)})
+		return nil
+	}
 	if lb.dirty {
 		lb.dirty = false
 		acctest.WriteJSON(w, http.StatusConflict, map[string]any{
@@ -252,10 +294,17 @@ func (f *fakeLBAPI) createLB(w http.ResponseWriter, r *http.Request) {
 		VipSubnetID  string `json:"vip_subnet_id"`
 		VipPortID    string `json:"vip_port_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	raw, _ := io.ReadAll(r.Body)
+	if err := json.Unmarshal(raw, &body); err != nil {
 		acctest.WriteJSON(w, http.StatusBadRequest, map[string]any{"errorMessage": "bad body"})
 		return
 	}
+	// Read by exact key: encoding/json matches field names case-insensitively, and
+	// the API drops "floatingIp" without a word.
+	var keys map[string]any
+	_ = json.Unmarshal(raw, &keys)
+	floatingIP, _ := keys["floatingIP"].(string)
+	externalNetworkID, _ := keys["external_network_id"].(string)
 	if body.Name == "" || body.FlavorID == "" || body.NetworkType == "" {
 		acctest.WriteJSON(w, http.StatusBadRequest, map[string]any{"errorMessage": "name, flavorId and networkType are required"})
 		return
@@ -279,12 +328,65 @@ func (f *fakeLBAPI) createLB(w http.ResponseWriter, r *http.Request) {
 		Enabled: true, FlavorID: body.FlavorID, settlePolls: f.buildPolls,
 	}
 	f.creates++
+
+	// As the API does it: allocate for "NEW" with a network, otherwise look the
+	// value up as an address, and only then attach. A value that matches nothing
+	// fails here, after the load balancer was created.
+	if floatingIP != "" {
+		var fip *fakeFIP
+		if floatingIP == "NEW" && externalNetworkID != "" {
+			fip = &fakeFIP{ID: f.nextID("fip"), Address: fmt.Sprintf("203.0.113.%d", 10+len(f.fips))}
+			f.fips = append(f.fips, fip)
+		} else {
+			for _, x := range f.fips {
+				if x.Address == floatingIP {
+					fip = x
+				}
+			}
+		}
+		if fip == nil {
+			acctest.WriteJSON(w, http.StatusInternalServerError, map[string]any{"errorMessage": "Server error"})
+			return
+		}
+		fip.LBID = id
+	}
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"loadbalancer": map[string]any{"id": id}})
+}
+
+func (f *fakeLBAPI) serveFIPs(w http.ResponseWriter, r *http.Request) {
+	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/openstack/floatingips"), "/")
+	switch {
+	case r.Method == http.MethodGet && id == "":
+		out := []map[string]any{}
+		for _, fip := range f.fips {
+			row := map[string]any{"id": fip.ID, "ipAddress": fip.Address, "status": "DOWN",
+				"network": "ext", "networkId": "ext-1", "vmORlb": "", "vmIpAddress": nil, "assignedTo": "", "assignedId": ""}
+			if fip.LBID != "" {
+				row["status"], row["vmORlb"], row["assignedTo"], row["assignedId"] = "ACTIVE", "LB", f.lbs[fip.LBID].Name, fip.LBID
+			}
+			out = append(out, row)
+		}
+		acctest.WriteJSON(w, http.StatusOK, out)
+	case r.Method == http.MethodDelete && id != "":
+		for i, fip := range f.fips {
+			if fip.ID == id {
+				f.fips = append(f.fips[:i], f.fips[i+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		acctest.NotFound(w, "floating ip not found")
+	default:
+		acctest.NotFound(w, "no such route")
+	}
 }
 
 // The statuses the API really emits: one title-case word folded from the
 // provisioning and operating statuses, so "ACTIVE" never reaches a client.
 func (f *fakeLBAPI) lbStatus(lb *fakeLB) string {
+	if lb.errored {
+		return "Error"
+	}
 	// "Disabled" means administratively disabled, not "no listener yet": a load
 	// balancer one second old with nothing attached already reports "Active".
 	if !lb.Enabled {
@@ -302,7 +404,7 @@ func (f *fakeLBAPI) lbBody(lb *fakeLB) map[string]any {
 	}
 	return map[string]any{
 		"id": lb.ID, "name": lb.Name, "description": lb.Description,
-		"status": status, "floatingIp": "", "flavorName": "lb-small",
+		"status": status, "floatingIp": f.fipOf(lb.ID), "flavorName": "lb-small",
 		"highAvailability": "enabled", "balancingPools": len(lb.bps),
 		"membersState": []string{}, "membersTotal": 0,
 		"createdOn": acctest.FakeCreatedAt,
@@ -327,8 +429,8 @@ func (f *fakeLBAPI) listLBs(w http.ResponseWriter) {
 		}
 		out = append(out, map[string]any{
 			"id": lb.ID, "name": lb.Name, "status": f.lbStatus(lb),
-			"ipAddress": "10.0.0.5", "floatingIp": "", "membersTotal": 0,
-			"membersState": []string{}, "portId": "port-1", "flavorName": "lb-small",
+			"ipAddress": "10.0.0.5", "floatingIp": f.fipOf(lb.ID), "membersTotal": 0,
+			"membersState": []string{}, "portId": "port-" + lb.ID, "flavorName": "lb-small",
 			"network": map[string]any{"id": "net-1", "name": "lb-net", "ip": "10.0.0.5"},
 		})
 	}
@@ -358,11 +460,23 @@ func (f *fakeLBAPI) updateLB(w http.ResponseWriter, r *http.Request, id string) 
 }
 
 func (f *fakeLBAPI) deleteLB(w http.ResponseWriter, id string) {
-	lb := f.mutableLB(w, id)
+	lb := f.lb(w, id)
 	if lb == nil {
 		return
 	}
+	// An Error load balancer takes no change but its own delete.
+	if !lb.errored {
+		if lb = f.mutableLB(w, id); lb == nil {
+			return
+		}
+	}
 	lb.deleted = true
+	// The VIP port goes with it, which detaches a floating IP but keeps it.
+	for _, fip := range f.fips {
+		if fip.LBID == id {
+			fip.LBID = ""
+		}
+	}
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "deleted"})
 }
 
@@ -390,10 +504,19 @@ func (f *fakeLBAPI) listListeners(w http.ResponseWriter, lbID string) {
 			"default_pool_id": l.DefaultPool, "allowed_cidrs": l.AllowedCIDRs,
 			"provisioning_status": "ACTIVE", "operating_status": "ONLINE",
 			"created_at": acctest.FakeCreatedAt, "updated_at": acctest.FakeCreatedAt,
-			"insert_headers": map[string]any{},
+			"insert_headers":      headersOrEmpty(l.InsertHeaders),
+			"timeout_client_data": l.TimeoutClientData, "timeout_member_connect": l.TimeoutMemberConnect,
+			"timeout_member_data": l.TimeoutMemberData,
 		})
 	}
 	acctest.WriteJSON(w, http.StatusOK, out)
+}
+
+func headersOrEmpty(h map[string]any) map[string]any {
+	if h == nil {
+		return map[string]any{}
+	}
+	return h
 }
 
 func (f *fakeLBAPI) createListener(w http.ResponseWriter, r *http.Request, lbID string) {
@@ -431,6 +554,11 @@ func (f *fakeLBAPI) updateListener(w http.ResponseWriter, r *http.Request, lbID,
 		ConnectionLimit *int     `json:"connection_limit"`
 		DefaultPoolID   string   `json:"default_pool_id"`
 		AllowedCIDRs    []string `json:"allowed_cidrs"`
+
+		TimeoutClientData    *int           `json:"timeout_client_data"`
+		TimeoutMemberConnect *int           `json:"timeout_member_connect"`
+		TimeoutMemberData    *int           `json:"timeout_member_data"`
+		InsertHeaders        map[string]any `json:"insert_headers"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	for _, l := range lb.listeners {
@@ -451,6 +579,16 @@ func (f *fakeLBAPI) updateListener(w http.ResponseWriter, r *http.Request, lbID,
 			l.DefaultPool = body.DefaultPoolID
 		}
 		l.AllowedCIDRs = body.AllowedCIDRs
+		// The update endpoint takes seconds and multiplies them into milliseconds.
+		for dst, src := range map[*int]*int{&l.TimeoutClientData: body.TimeoutClientData,
+			&l.TimeoutMemberConnect: body.TimeoutMemberConnect, &l.TimeoutMemberData: body.TimeoutMemberData} {
+			if src != nil {
+				*dst = *src * 1000
+			}
+		}
+		if body.InsertHeaders != nil {
+			l.InsertHeaders = body.InsertHeaders
+		}
 		acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "updated"})
 		return
 	}
@@ -604,6 +742,7 @@ func (f *fakeLBAPI) createMember(w http.ResponseWriter, r *http.Request, lbID, p
 		Name            string `json:"name"`
 		Address         string `json:"address"`
 		ComputeServerID string `json:"compute_server_id"`
+		ProtocolPort    int    `json:"protocol_port"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.Address == "" || body.ComputeServerID == "" {
@@ -616,7 +755,7 @@ func (f *fakeLBAPI) createMember(w http.ResponseWriter, r *http.Request, lbID, p
 	}
 	p.members = append(p.members, &fakeMember{
 		ID: f.nextID("member"), Name: body.Name, VMName: vmName,
-		Address: body.Address, State: "ONLINE",
+		Address: body.Address, State: "ONLINE", Port: body.ProtocolPort,
 	})
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "created"})
 }
@@ -792,10 +931,11 @@ func (f *fakeLBAPI) listBPs(w http.ResponseWriter, lbID string) {
 	}
 	out := []map[string]any{}
 	for _, b := range lb.bps {
+		l, p, _ := f.bpParts(lb, b)
 		out = append(out, map[string]any{
 			"id": b.ID, "listenerId": b.ListenerID, "healthMonitorId": b.MonitorID,
-			"lbProtocol": b.LBProtocol, "lbProtocolPort": b.LBPort,
-			"backEndProtocol": b.BEProtocol, "backEndProtocolPort": b.BEPort,
+			"lbProtocol": l.Protocol, "lbProtocolPort": l.Port,
+			"backEndProtocol": p.Protocol, "backEndProtocolPort": p.Port,
 			"status": "Active",
 		})
 	}
@@ -808,20 +948,29 @@ func (f *fakeLBAPI) createBP(w http.ResponseWriter, r *http.Request, lbID string
 		return
 	}
 	var body struct {
-		LBProtocol      string `json:"lb_protocol"`
-		LBPort          int    `json:"lb_port"`
-		LBAlgorithm     string `json:"lb_algorithm"`
-		StickySession   bool   `json:"sticky_session"`
-		BackendProtocol string `json:"backend_protocol"`
-		BackendPort     int    `json:"backend_protocol_port"`
-		Type            string `json:"type"`
-		URLPath         string `json:"url_path"`
-		Interval        int    `json:"interval"`
-		Timeout         int    `json:"timeout"`
-		Healthy         int    `json:"healthy_threshold"`
-		Unhealthy       int    `json:"unhealthy_threshold"`
-		Members         []struct {
-			Address string `json:"address"`
+		LBProtocol      string   `json:"lb_protocol"`
+		LBPort          int      `json:"lb_port"`
+		LBAlgorithm     string   `json:"lb_algorithm"`
+		StickySession   bool     `json:"sticky_session"`
+		BackendProtocol string   `json:"backend_protocol"`
+		BackendPort     int      `json:"backend_protocol_port"`
+		Type            string   `json:"type"`
+		URLPath         string   `json:"url_path"`
+		Interval        int      `json:"interval"`
+		Timeout         int      `json:"timeout"`
+		Healthy         int      `json:"healthy_threshold"`
+		Unhealthy       int      `json:"unhealthy_threshold"`
+		ConnectionLimit *int     `json:"connection_limit"`
+		AllowedCIDRs    []string `json:"allowed_cidrs"`
+		// Seconds: this endpoint multiplies them into the listener's milliseconds.
+		TimeoutClientData    *int           `json:"timeout_client_data"`
+		TimeoutMemberConnect *int           `json:"timeout_member_connect"`
+		TimeoutMemberData    *int           `json:"timeout_member_data"`
+		InsertHeaders        map[string]any `json:"insert_headers"`
+		Members              []struct {
+			Address         string `json:"address"`
+			ComputeServerID string `json:"compute_server_id"`
+			ProtocolPort    int    `json:"protocol_port"`
 		} `json:"members"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
@@ -829,17 +978,42 @@ func (f *fakeLBAPI) createBP(w http.ResponseWriter, r *http.Request, lbID string
 		acctest.WriteJSON(w, http.StatusBadRequest, map[string]any{"errorMessage": "lb_protocol and type are required"})
 		return
 	}
-	lb.bps = append(lb.bps, &fakeBP{
-		ID: f.nextID("bp"), ListenerID: f.nextID("listener"), MonitorID: f.nextID("hm"),
-		LBProtocol: body.LBProtocol, LBPort: body.LBPort,
-		BEProtocol: body.BackendProtocol, BEPort: body.BackendPort,
-		MemberCount:   len(body.Members),
-		Algorithm:     body.LBAlgorithm,
-		StickySession: body.StickySession,
-		Type:          body.Type, URLPath: body.URLPath,
-		Interval: body.Interval, Timeout: body.Timeout,
-		Healthy: body.Healthy, Unhealthy: body.Unhealthy,
+	connLimit := -1
+	if body.ConnectionLimit != nil {
+		connLimit = *body.ConnectionLimit
+	}
+	b := &fakeBP{ID: f.nextID("bp"), ListenerID: f.nextID("listener"), MonitorID: f.nextID("hm")}
+	// The platform fills the timeouts in when they are left out.
+	ms := func(sec *int, fallback int) int {
+		if sec == nil {
+			return fallback
+		}
+		return *sec * 1000
+	}
+	lb.listeners = append(lb.listeners, &fakeListener{
+		ID: b.ListenerID, Protocol: body.LBProtocol, Port: body.LBPort, AdminStateUp: true,
+		ConnLimit: connLimit, DefaultPool: b.ID, AllowedCIDRs: body.AllowedCIDRs,
+		TimeoutClientData:    ms(body.TimeoutClientData, 50000),
+		TimeoutMemberConnect: ms(body.TimeoutMemberConnect, 5000),
+		TimeoutMemberData:    ms(body.TimeoutMemberData, 50000),
+		InsertHeaders:        body.InsertHeaders,
 	})
+	pool := &fakePool{
+		ID: b.ID, ListenerID: b.ListenerID, Protocol: body.BackendProtocol, Port: body.BackendPort,
+		Algorithm: body.LBAlgorithm, Sticky: body.StickySession, MonitorID: b.MonitorID,
+	}
+	for _, m := range body.Members {
+		pool.members = append(pool.members, &fakeMember{
+			ID: f.nextID("member"), VMName: candidateVMs[m.ComputeServerID].Name,
+			Address: m.Address, State: "ONLINE", Port: m.ProtocolPort,
+		})
+	}
+	lb.pools = append(lb.pools, pool)
+	lb.monitors = append(lb.monitors, &fakeMonitor{
+		ID: b.MonitorID, PoolID: b.ID, Type: body.Type, URLPath: body.URLPath,
+		Delay: body.Interval, Timeout: body.Timeout, MaxRetries: body.Healthy, MaxRetriesDown: body.Unhealthy,
+	})
+	lb.bps = append(lb.bps, b)
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "created"})
 }
 
@@ -855,30 +1029,35 @@ func (f *fakeLBAPI) bpDetails(w http.ResponseWriter, lbID, bpID string) {
 		if b.ID != bpID {
 			continue
 		}
+		l, p, h := f.bpParts(lb, b)
 		display := map[string]string{
 			"ROUND_ROBIN":       "Round robin",
 			"SOURCE_IP":         "Source IP",
 			"LEAST_CONNECTIONS": "Least connections",
-		}[b.Algorithm]
+		}[p.Algorithm]
 		sticky := "Disabled"
-		if b.StickySession {
+		if p.Sticky {
 			sticky = "Enabled"
 		}
+		var cidrs any
+		if len(l.AllowedCIDRs) > 0 {
+			cidrs = l.AllowedCIDRs
+		}
+		// Seconds: this endpoint divides the listener's milliseconds on the way out.
 		acctest.WriteJSON(w, http.StatusOK, map[string]any{
 			"id": b.ID, "status": f.lbStatus(lb),
 			"balancingAlgorithm": display, "stickySession": sticky,
 			"healthMonitorId": b.MonitorID, "listenerId": b.ListenerID,
-			"protocol": b.Type, "urlPath": b.URLPath,
-			"interval": b.Interval, "timeout": b.Timeout,
-			"healthyThreshold": b.Healthy, "unHealthyThreshold": b.Unhealthy,
-			"membersTotal": b.MemberCount, "membersState": []string{},
-			"lbProtocol": b.LBProtocol, "lbProtocolPort": b.LBPort,
-			"backEndProtocol": b.BEProtocol, "backEndProtocolPort": b.BEPort,
-			// -1 is "no limit" and is what an unset connection_limit becomes. The read
-			// has to leave it out of state, not write -1 in.
-			"connectionLimit": -1, "allowedCidrs": nil,
-			"insertHeaders":     map[string]any{},
-			"timeoutClientData": 50, "timeoutMemberConnect": 5, "timeoutMemberData": 50,
+			"protocol": h.Type, "urlPath": h.URLPath,
+			"interval": h.Delay, "timeout": h.Timeout,
+			"healthyThreshold": h.MaxRetries, "unHealthyThreshold": h.MaxRetriesDown,
+			"membersTotal": len(p.members), "membersState": []string{},
+			"lbProtocol": l.Protocol, "lbProtocolPort": l.Port,
+			"backEndProtocol": p.Protocol, "backEndProtocolPort": p.Port,
+			"connectionLimit": l.ConnLimit, "allowedCidrs": cidrs,
+			"insertHeaders":     headersOrEmpty(l.InsertHeaders),
+			"timeoutClientData": l.TimeoutClientData / 1000, "timeoutMemberConnect": l.TimeoutMemberConnect / 1000,
+			"timeoutMemberData": l.TimeoutMemberData / 1000,
 		})
 		return
 	}
@@ -894,8 +1073,23 @@ func (f *fakeLBAPI) deleteBP(w http.ResponseWriter, lbID, bpID string) {
 	for _, b := range lb.bps {
 		if b.ID != bpID {
 			kept = append(kept, b)
+			continue
 		}
+		l, p, h := f.bpParts(lb, b)
+		lb.listeners = without(lb.listeners, l)
+		lb.pools = without(lb.pools, p)
+		lb.monitors = without(lb.monitors, h)
 	}
 	lb.bps = kept
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "deleted"})
+}
+
+func without[T comparable](list []T, drop T) []T {
+	out := list[:0]
+	for _, x := range list {
+		if x != drop {
+			out = append(out, x)
+		}
+	}
+	return out
 }

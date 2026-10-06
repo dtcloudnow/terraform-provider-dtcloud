@@ -35,14 +35,6 @@
   tr: |-
     Yük dengeleyicinin yönetimsel olarak etkin olup olmadığı.
 - en: |-
-    External network used when a floating IP is requested.
-  tr: |-
-    Kayan IP istendiğinde kullanılan dış ağ.
-- en: |-
-    Floating IP to associate with the load balancer.
-  tr: |-
-    Yük dengeleyiciyle ilişkilendirilecek kayan IP.
-- en: |-
     Network type. The API currently accepts only `Virtual`.
   tr: |-
     Ağ türü. API şu anda yalnızca `Virtual` kabul ediyor.
@@ -55,9 +47,9 @@
   tr: |-
     VIP adresinin yerleştirileceği ağ.
 - en: |-
-    Existing port to use for the VIP.
+    Existing port to use for the VIP. Reported for every load balancer, however the VIP was placed: it is the port an elastic IP attaches to.
   tr: |-
-    VIP için kullanılacak mevcut port.
+    VIP için kullanılacak mevcut port. VIP nasıl yerleştirilmiş olursa olsun her yük dengeleyici için bildirilir: elastic IP'nin bağlandığı port budur.
 - en: |-
     Subnet to place the VIP on.
   tr: |-
@@ -115,10 +107,30 @@
   tr: |-
     **İki tarzı karıştırmayın.** Ya ayrıntılı kaynakları ya da `dtcloud_lb_balancing_pool` kullanın; aynı yük dengeleyicide ikisini birden kullanmayın — ayrıntılı kaynaklar kendi oluşturmadıkları nesnelerle karşılaşır.
 - en: |-
-    `create` defaults to 30 minutes, `update` and `delete` to 15. Creating, updating and deleting are all asynchronous: the API answers at once and the provider polls until the load balancer settles.
+    `enabled` is not reported back, so an imported load balancer shows one in-place update that sets it to whatever the configuration says, and is quiet from then on. The VIP anchor is recovered as the network the address ended up on; if you anchored to a subnet or a port, say so in the configuration after importing. A floating IP found on an imported load balancer counts as not allocated for it, so destroying the load balancer leaves the address in place.
   tr: |-
-    `create` varsayılan olarak 30 dakika, `update` ve `delete` 15 dakikadır. Oluşturma, güncelleme ve silme eşzamansızdır: API hemen yanıt verir, sağlayıcı yük dengeleyici kararlı duruma gelene kadar yoklar.
+    `enabled` geri bildirilmez; bu yüzden içe aktarılan bir yük dengeleyicide onu yapılandırmanın söylediği değere ayarlayan tek bir yerinde güncelleme görünür, sonrasında sessizleşir. VIP dayanağı, adresin sonunda bulunduğu ağ olarak geri getirilir; alt ağa veya porta dayandırdıysanız içe aktardıktan sonra bunu yapılandırmada belirtin. İçe aktarılan bir yük dengeleyicide bulunan kayan IP onun için ayrılmış sayılmaz; bu yüzden yük dengeleyiciyi silmek adresi yerinde bırakır.
 - en: |-
-    `enabled` is not reported back, so an imported load balancer shows one in-place update that sets it to whatever the configuration says, and is quiet from then on. The VIP anchor is recovered as the network the address ended up on; if you anchored to a subnet or a port, say so in the configuration after importing.
+    Public network to allocate the address on when `floating_ip` is `NEW`.
   tr: |-
-    `enabled` geri bildirilmez; bu yüzden içe aktarılan bir yük dengeleyicide onu yapılandırmanın söylediği değere ayarlayan tek bir yerinde güncelleme görünür, sonrasında sessizleşir. VIP dayanağı, adresin sonunda bulunduğu ağ olarak geri getirilir; alt ağa veya porta dayandırdıysanız içe aktardıktan sonra bunu yapılandırmada belirtin.
+    `floating_ip` `NEW` olduğunda adresin ayrılacağı public ağ.
+- en: |-
+    Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP attaches that one, which outlives the load balancer. Reported back as the address either way.
+  tr: |-
+    Yük dengeleyicinin VIP'ine bağlanan public adres. `NEW`, `external_network_id` üzerinde yeni bir adres ayırır ve yük dengeleyici silinince onu serbest bırakır. Var olan ve atanmamış bir elastic IP'nin adresi yazılırsa o bağlanır ve yük dengeleyiciden sonra da yaşar. Her iki durumda da adres olarak geri bildirilir.
+- en: |-
+    Whether `floating_ip` was allocated for this load balancer (`NEW`), and so is released with it.
+  tr: |-
+    `floating_ip`'in bu yük dengeleyici için ayrılıp ayrılmadığı (`NEW`); ayrıldıysa onunla birlikte serbest bırakılır.
+- en: |-
+    **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id` allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on the platform, so the provider releases it too -- it counts against the public IP quota. The address of an existing, unassigned elastic IP attaches that one instead, and it outlives the load balancer. Either way `floating_ip` then holds the address. The provider checks the address before creating anything, because the API only finds out it is missing after the load balancer exists. The VIP's network needs a router to the public network, as for any floating IP.
+  tr: |-
+    **Oluştururken public adres.** `floating_ip = "NEW"`, `external_network_id` ile birlikte bir adres ayırır ve VIP'e bağlar. Yük dengeleyiciyi silmek platformda adresi yalnızca ayırır; adres public IP kotasından saydığı için provider onu da serbest bırakır. Bunun yerine var olan ve atanmamış bir elastic IP'nin adresi yazılırsa o bağlanır ve yük dengeleyiciden sonra da yaşar. Her iki durumda da `floating_ip` sonrasında adresi tutar. Provider adresi hiçbir şey oluşturmadan önce denetler, çünkü API adresin olmadığını ancak yük dengeleyici oluştuktan sonra fark eder. Her kayan IP'de olduğu gibi VIP'in ağının public ağa giden bir yönlendiricisi olmalıdır.
+- en: |-
+    **Moving a public address later.** `floating_ip` is fixed at creation. To attach, swap or remove one on an existing load balancer, use `dtcloud_elastic_ip` with `port_id = dtcloud_lb.<name>.vip_port_id` instead.
+  tr: |-
+    **Public adresi sonradan değiştirmek.** `floating_ip` oluşturma anında sabitlenir. Var olan bir yük dengeleyiciye adres bağlamak, değiştirmek ya da kaldırmak için bunun yerine `port_id = dtcloud_lb.<ad>.vip_port_id` ile `dtcloud_elastic_ip` kullanın.
+- en: |-
+    `create` defaults to 30 minutes, `update` to 15 and `delete` to 20. Creating, updating and deleting are all asynchronous: the API answers at once and the provider polls until the load balancer settles.
+  tr: |-
+    `create` varsayılan olarak 30 dakika, `update` 15 ve `delete` 20 dakikadır. Oluşturma, güncelleme ve silme eşzamansızdır: API hemen yanıt verir, sağlayıcı yük dengeleyici kararlı duruma gelene kadar yoklar.

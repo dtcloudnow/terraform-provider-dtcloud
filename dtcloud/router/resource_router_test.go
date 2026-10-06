@@ -269,3 +269,67 @@ func TestAccDtcloudRouter_rejectsNameWithHTML(t *testing.T) {
 		},
 	})
 }
+
+// TestAccDtcloudRouter_gatewayCanBeDetached removes external_network_id from a
+// router and puts it back. The platform creates every router with a gateway, so
+// leaving it out on create is a plan-time error rather than a refusal mid-apply.
+func TestAccDtcloudRouter_gatewayCanBeDetached(t *testing.T) {
+	api := newFakeRouterAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	withGateway := bareRouterConfig(server.URL, "tf-acc-router-gw", "net-external", true)
+	withoutGateway := acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_router" "test" {
+  name = "tf-acc-router-gw"
+}
+`
+	gatewayOnPlatform := func(want bool) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			rt := theRouter(api)
+			if rt == nil {
+				return fmt.Errorf("the router is gone")
+			}
+			if has := rt.ExtNetworkID != ""; has != want {
+				return fmt.Errorf("gateway on the platform = %t, want %t", has, want)
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      withoutGateway,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`external_network_id is required when a router is created`),
+			},
+			{
+				Config: withGateway,
+				Check:  gatewayOnPlatform(true),
+			},
+			{
+				Config: withoutGateway,
+				Check: resource.ComposeTestCheckFunc(
+					gatewayOnPlatform(false),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "external_network_id", ""),
+				),
+			},
+			{
+				Config:   withoutGateway,
+				PlanOnly: true,
+			},
+			{
+				Config: withGateway,
+				Check: resource.ComposeTestCheckFunc(
+					gatewayOnPlatform(true),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "external_network_id", "net-external"),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "enable_snat", "true"),
+				),
+			},
+		},
+	})
+}

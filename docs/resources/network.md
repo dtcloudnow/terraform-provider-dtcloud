@@ -29,6 +29,15 @@ resource "dtcloud_network" "app" {
   dns_nameservers = ["8.8.8.8", "8.8.4.4"]
 }
 
+# A network nothing is routed to: no gateway, so machines on it get no default
+# route. Leaving gateway_ip out would let the platform pick one instead.
+resource "dtcloud_network" "isolated" {
+  name         = "backend-only"
+  ipam_enabled = true
+  cidr         = "10.30.0.0/24"
+  no_gateway   = true
+}
+
 # With IPAM off there is no subnet, and addresses are managed outside Terraform.
 resource "dtcloud_network" "flat" {
   name         = "flat-net"
@@ -45,12 +54,13 @@ resource "dtcloud_network" "flat" {
 
 ### Optional
 
-- `allocation_pools` (Block List) Address ranges the subnet allocates from. The platform picks a sensible default when omitted. (see [below for nested schema](#nestedblock--allocation_pools))
+- `allocation_pools` (List of Object) Address ranges the subnet allocates from, each a `start` and an `end` address. The platform picks a sensible default when omitted. `allocation_pools = []` removes them all: DHCP then hands out nothing, and addresses have to be given explicitly. (see [below for nested schema](#nestedatt--allocation_pools))
 - `cidr` (String) IPv4 range for the subnet, e.g. 10.0.0.0/24. Required when ipam_enabled is true, and rejected when it is false. Changing this forces a new resource to be created.
 - `dns_nameservers` (List of String) DNS servers advertised to instances on this network.
 - `enable_dhcp` (Boolean) Whether the subnet hands out addresses over DHCP.
 - `gateway_ip` (String) Gateway address. The platform picks the first usable address when omitted.
 - `ipam_enabled` (Boolean) Whether the platform manages addressing on this network. With it on, a subnet is created from `cidr` and port security is enabled. With it off there is no subnet at all: no CIDR, no gateway, no DHCP. Changing this forces a new resource to be created.
+- `no_gateway` (Boolean) Remove the subnet's gateway, for a network that is not routed anywhere. Machines on it get no default route, and a router interface cannot be attached to it. Setting it back to false restores the first usable address unless `gateway_ip` names another.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 
 ### Read-Only
@@ -60,13 +70,13 @@ resource "dtcloud_network" "flat" {
 - `network_type` (String) Virtual or Physical, as reported by the platform.
 - `subnet_id` (String) ID of the subnet, empty when ipam_enabled is false.
 
-<a id="nestedblock--allocation_pools"></a>
+<a id="nestedatt--allocation_pools"></a>
 ### Nested Schema for `allocation_pools`
 
-Required:
+Optional:
 
-- `end` (String) Last address in the range.
-- `start` (String) First address in the range.
+- `end` (String)
+- `start` (String)
 
 
 <a id="nestedblock--timeouts"></a>
@@ -82,16 +92,25 @@ Optional:
 
 ~> **`ipam_enabled` is one flag doing two jobs.** It becomes the network's port security setting,
 and it decides whether a subnet exists at all. With it off there is no subnet, so `cidr`,
-`gateway_ip`, `dns_nameservers`, `allocation_pools` and `enable_dhcp = false` have nothing to apply
-to, and setting any of them is refused at plan time.
+`gateway_ip`, `no_gateway`, `dns_nameservers`, `allocation_pools` and `enable_dhcp = false` have
+nothing to apply to, and setting any of them is refused at plan time.
 
-* **What changes in place.** `name`, and the subnet's `gateway_ip`, `enable_dhcp`,
+* **What changes in place.** `name`, and the subnet's `gateway_ip`, `no_gateway`, `enable_dhcp`,
   `dns_nameservers` and `allocation_pools`. `ipam_enabled` and `cidr` force a new network: neither
   the subnet's address range nor its existence can be changed afterwards.
 * **Subnet edits send the complete set.** The subnet endpoint requires `enable_dhcp`,
   `dns_nameservers` and `allocation_pools` together, so changing one of them sends all four subnet
   settings, `gateway_ip` included. A change made outside Terraform to one of them is overwritten the
   next time any of them changes here.
+* **"None" has to be said.** Leaving `gateway_ip` or `allocation_pools` out lets the platform pick
+  them, so leaving them out cannot mean "none". `no_gateway = true` removes the gateway and
+  `allocation_pools = []` removes every pool. Creating a network always fills both in, so a network
+  declared this way has them removed by a subnet update straight after, in the same apply. Setting
+  `no_gateway` back to false restores the first usable address unless `gateway_ip` names another.
+* **A router needs the gateway to attach, not to stay.** A router interface cannot be attached to a
+  network without a gateway: the platform refuses with "Subnet for router interface must have a
+  gateway IP". Removing the gateway from a network that already has one is accepted, though; the
+  interface keeps its address, but machines on the network no longer get a default route through it.
 * **`ip_version` is not an argument.** The API creates IPv4 subnets whatever the request asks for,
   so the version is only reported back.
 * **Creating and deleting are asynchronous.** A network has no status to poll, so the provider waits

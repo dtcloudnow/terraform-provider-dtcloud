@@ -10,6 +10,7 @@ package network
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -20,12 +21,18 @@ import (
 )
 
 // allocationPoolSchema is the address range a subnet hands out from.
+//
+// Attribute mode lets `allocation_pools = []` be written, which is the only way
+// to tell "no pools" from "the platform's default" on an Optional+Computed list.
 func allocationPoolSchema() *schema.Schema {
 	return &schema.Schema{
-		Type:        schema.TypeList,
-		Optional:    true,
-		Computed:    true,
-		Description: "Address ranges the subnet allocates from. The platform picks a sensible default when omitted.",
+		Type:       schema.TypeList,
+		Optional:   true,
+		Computed:   true,
+		ConfigMode: schema.SchemaConfigModeAttr,
+		Description: "Address ranges the subnet allocates from, each a `start` and an `end` address. " +
+			"The platform picks a sensible default when omitted. " +
+			"`allocation_pools = []` removes them all: DHCP then hands out nothing, and addresses have to be given explicitly.",
 		Elem: &schema.Resource{
 			Schema: map[string]*schema.Schema{
 				"start": {Type: schema.TypeString, Required: true, Description: "First address in the range."},
@@ -55,6 +62,16 @@ func flattenAllocationPools(pools []dtgo.AllocationPool) []interface{} {
 		out = append(out, map[string]interface{}{"start": p.Start, "end": p.End})
 	}
 	return out
+}
+
+// firstUsableAddress is the gateway the platform picks when none is given: the
+// first address after the network address.
+func firstUsableAddress(cidr string) (string, error) {
+	prefix, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return "", fmt.Errorf("cannot derive a gateway from cidr %q: %w", cidr, err)
+	}
+	return prefix.Masked().Addr().Next().String(), nil
 }
 
 func expandStringList(raw []interface{}) []string {

@@ -119,9 +119,8 @@ func TestAccDtcloudSecurityGroup_lifecycle(t *testing.T) {
 }
 
 // TestAccDtcloudSecurityGroup_descriptionCanBeCleared pins the round trip that
-// removes a description. It is sent as a pointer, so an empty one arrives as
-// `description: ""` and is read as "clear it"; dropping the empty value would
-// leave the old description in place and the plan proposing it forever.
+// removes a description: the update sends it as an empty string, which the
+// route allows, and the group reads back with none.
 func TestAccDtcloudSecurityGroup_descriptionCanBeCleared(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
@@ -146,6 +145,68 @@ resource "dtcloud_security_group" "test" {
 }
 `,
 				Check: resource.TestCheckResourceAttr("dtcloud_security_group.test", "description", ""),
+			},
+		},
+	})
+}
+
+// TestAccDtcloudSecurityGroup_descriptionOnlySpaces pins the API's refusal of
+// a blank description as a plan-time error.
+func TestAccDtcloudSecurityGroup_descriptionOnlySpaces(t *testing.T) {
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig("http://127.0.0.1:1") + `
+resource "dtcloud_security_group" "test" {
+  name        = "tf-acc-sg-blank"
+  description = "   "
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must not be only spaces`),
+			},
+		},
+	})
+}
+
+// TestAccDtcloudSecurityGroup_renameWithoutDescription renames a group that
+// never had a description. The update must leave the description out rather
+// than send an empty one: the deployed API refuses an empty string, and a
+// rename that sent one failed live on 26.0.0.
+func TestAccDtcloudSecurityGroup_renameWithoutDescription(t *testing.T) {
+	api := newFakeSecurityGroupAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_security_group" "test" {
+  name = "tf-acc-sg-plain"
+}
+`,
+			},
+			{
+				Config: acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_security_group" "test" {
+  name = "tf-acc-sg-renamed"
+}
+`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_security_group.test", "name", "tf-acc-sg-renamed"),
+					func(*terraform.State) error {
+						if len(api.groupUpdates) == 0 {
+							return fmt.Errorf("the rename made no update call")
+						}
+						if _, sent := api.groupUpdates[len(api.groupUpdates)-1]["description"]; sent {
+							return fmt.Errorf("the rename sent a description the group never had")
+						}
+						return nil
+					},
+				),
 			},
 		},
 	})

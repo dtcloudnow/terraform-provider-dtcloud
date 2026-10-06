@@ -104,6 +104,7 @@ func ResourceDtcloudLBHealthMonitor() *schema.Resource {
 func resourceDtcloudLBHealthMonitorCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	before, _, err := client.LoadBalancer.ListLoadBalancerHealthMonitors(ctx, lbID, nil)
 	if err != nil {
@@ -229,6 +230,7 @@ func resourceDtcloudLBHealthMonitorUpdate(ctx context.Context, d *schema.Resourc
 func resourceDtcloudLBHealthMonitorDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	hmID := d.Get("health_monitor_id").(string)
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {

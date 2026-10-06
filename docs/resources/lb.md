@@ -53,13 +53,13 @@ plan-time error.
 
 - `description` (String) Free-text description. Can be changed in place.
 - `enabled` (Boolean) Whether the load balancer is administratively enabled.
-- `external_network_id` (String) External network used when a floating IP is requested. Changing this forces a new resource to be created.
-- `floating_ip` (String) Floating IP to associate with the load balancer. Changing this forces a new resource to be created.
+- `external_network_id` (String) Public network to allocate the address on when `floating_ip` is `NEW`. Changing this forces a new resource to be created.
+- `floating_ip` (String) Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP attaches that one, which outlives the load balancer. Reported back as the address either way. Changing this forces a new resource to be created.
 - `network_type` (String) Network type. The API currently accepts only `Virtual`. Changing this forces a new resource to be created.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `vip_address` (String) Specific VIP address to request. Allocated by the platform when omitted. Changing this forces a new resource to be created.
 - `vip_network_id` (String) Network to place the VIP on. Changing this forces a new resource to be created.
-- `vip_port_id` (String) Existing port to use for the VIP. Changing this forces a new resource to be created.
+- `vip_port_id` (String) Existing port to use for the VIP. Reported for every load balancer, however the VIP was placed: it is the port an elastic IP attaches to. Changing this forces a new resource to be created.
 - `vip_subnet_id` (String) Subnet to place the VIP on. Changing this forces a new resource to be created.
 
 ### Read-Only
@@ -67,6 +67,7 @@ plan-time error.
 - `balancing_pools` (Number) Number of balancing pools configured on the load balancer.
 - `created_on` (String) When the load balancer was created, as reported by the API.
 - `flavor_name` (String) Human-readable name of the flavor.
+- `floating_ip_allocated` (Boolean) Whether `floating_ip` was allocated for this load balancer (`NEW`), and so is released with it.
 - `high_availability` (String) High-availability mode, reported as Enabled or Disabled. It is not settable here: HA is chosen by picking a flavor whose `ha` flag is true, so this reports back the flavor's setting.
 - `id` (String) The ID of this resource.
 - `members_state` (List of String) Operating state of each member.
@@ -97,6 +98,16 @@ Read-Only:
 
 * **Only `name`, `description` and `enabled` change in place.** The VIP placement and the flavor are
   fixed at creation; changing either rebuilds the load balancer and everything hanging off it.
+* **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id`
+  allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on
+  the platform, so the provider releases it too -- it counts against the public IP quota. The
+  address of an existing, unassigned elastic IP attaches that one instead, and it outlives the load
+  balancer. Either way `floating_ip` then holds the address. The provider checks the address before
+  creating anything, because the API only finds out it is missing after the load balancer exists.
+  The VIP's network needs a router to the public network, as for any floating IP.
+* **Moving a public address later.** `floating_ip` is fixed at creation. To attach, swap or remove
+  one on an existing load balancer, use `dtcloud_elastic_ip` with
+  `port_id = dtcloud_lb.<name>.vip_port_id` instead.
 * **High availability is a property of the flavor.** There is no separate switch: each size is
   offered twice, once with `ha = false` and once with `ha = true`, and they are different flavors
   with different ids. Pick the HA one from `dtcloud_lb_flavors`.
@@ -112,7 +123,7 @@ Read-Only:
 
 ## Timeouts
 
-`create` defaults to 30 minutes, `update` and `delete` to 15. Creating, updating and deleting are all
+`create` defaults to 30 minutes, `update` to 15 and `delete` to 20. Creating, updating and deleting are all
 asynchronous: the API answers at once and the provider polls until the load balancer settles.
 
 ## Import
@@ -124,4 +135,5 @@ terraform import dtcloud_lb.public 3d372446-4c75-4327-9511-98442456162f
 `enabled` is not reported back, so an imported load balancer shows one in-place update that sets it
 to whatever the configuration says, and is quiet from then on. The VIP anchor is recovered as the
 network the address ended up on; if you anchored to a subnet or a port, say so in the configuration
-after importing.
+after importing. A floating IP found on an imported load balancer counts as not allocated for it, so
+destroying the load balancer leaves the address in place.

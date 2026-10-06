@@ -3,9 +3,9 @@
   tr: |-
     Sanal bir yönlendiriciyi yönetir: özel ağlara internete çıkış ve birbirlerine erişim veren şey.
 - en: |-
-    A router always has an external gateway. The platform has no endpoint that creates one without, so `external_network_id` is required rather than optional, and every router consumes one public address from the project's quota.
+    A router is created with an external gateway: the platform has no endpoint that creates one without, so `external_network_id` is required on create, and a router with a gateway consumes one public address from the project's quota. Removing the argument later detaches the gateway.
   tr: |-
-    Bir yönlendiricinin her zaman bir dış ağ geçidi vardır. Platformda geçitsiz yönlendirici oluşturan bir uç nokta yoktur; bu yüzden `external_network_id` isteğe bağlı değil zorunludur ve her yönlendirici projenin kotasından bir public adres tüketir.
+    Bir yönlendirici dış ağ geçidiyle oluşturulur: platformda geçitsiz yönlendirici oluşturan bir uç nokta yoktur; bu yüzden `external_network_id` oluşturmada zorunludur ve geçidi olan her yönlendirici projenin kotasından bir public adres tüketir. Argüman sonradan kaldırılırsa ağ geçidi ayrılır.
 - en: |-
     Two things that belong to a router are **not** arguments here, because each has a lifecycle of its own: the private networks attached to it (`dtcloud_router_interface`) and its static routes (`dtcloud_router_static_route`).
   tr: |-
@@ -19,17 +19,17 @@
   tr: |-
     Uygulama ağına çıkış yolu verin.
 - en: |-
-    ID of the external network the router reaches the outside through. Every router has one. Can be changed in place.
+    ID of the external network the router reaches the outside through. Required when the router is created. Can be changed in place, and removing it detaches the gateway; the platform refuses that while an elastic IP relies on it.
   tr: |-
-    Yönlendiricinin dışarıya eriştiği dış ağın kimliği. Her yönlendiricinin bir tane vardır. Yerinde değiştirilebilir.
+    Yönlendiricinin dışarıya çıktığı dış ağın kimliği. Yönlendirici oluşturulurken zorunludur. Yerinde değiştirilebilir; kaldırılırsa ağ geçidi ayrılır. Bir elastic IP geçide bağlıyken platform bunu reddeder.
 - en: |-
     Name of the router. Can be changed in place.
   tr: |-
     Yönlendiricinin adı. Yerinde değiştirilebilir.
 - en: |-
-    Whether the gateway masquerades traffic from the private networks behind it. Can be changed in place.
+    Whether the gateway masquerades traffic from the private networks behind it. Can be changed in place. Ignored while the router has no gateway.
   tr: |-
-    Geçidin, arkasındaki özel ağlardan gelen trafiği maskeleyip maskelemeyeceği. Yerinde değiştirilebilir.
+    Ağ geçidinin arkasındaki özel ağlardan gelen trafiği maskeleyip maskelemeyeceği (SNAT). Yerinde değiştirilebilir. Yönlendiricinin geçidi yokken dikkate alınmaz.
 - en: |-
     Whether the router is administratively enabled.
   tr: |-

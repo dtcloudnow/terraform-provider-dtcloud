@@ -43,20 +43,27 @@ func ResourceDtcloudRouter() *schema.Resource {
 				),
 				Description: "Name of the router. Can be changed in place.",
 			},
-			// Required because the platform has no router without a gateway.
+			// Optional so the gateway can be taken away; CustomizeDiff still asks for
+			// it on create, because the platform builds every router with one.
 			"external_network_id": {
 				Type:         schema.TypeString,
-				Required:     true,
+				Optional:     true,
 				ValidateFunc: validation.NoZeroValues,
 				Description: "ID of the external network the router reaches the outside through. " +
-					"Every router has one. Can be changed in place.",
+					"Required when the router is created. Can be changed in place, and removing it " +
+					"detaches the gateway; the platform refuses that while an elastic IP relies on it.",
 			},
 			"enable_snat": {
 				Type:     schema.TypeBool,
 				Optional: true,
 				Default:  true,
+				// Without a gateway there is nothing to masquerade, and the platform
+				// reports false; comparing against the default would never settle.
+				DiffSuppressFunc: func(_, _, _ string, d *schema.ResourceData) bool {
+					return d.Get("external_network_id").(string) == ""
+				},
 				Description: "Whether the gateway masquerades traffic from the private networks " +
-					"behind it. Can be changed in place.",
+					"behind it. Can be changed in place. Ignored while the router has no gateway.",
 			},
 		}, routerAttributesSchema()),
 
@@ -64,7 +71,13 @@ func ResourceDtcloudRouter() *schema.Resource {
 		// new one. Left alone, the plan carries the old address forward, so anything
 		// reading external_fixed_ip sees the previous network's IP for a whole apply.
 		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
-			if d.Id() != "" && d.HasChange("external_network_id") {
+			if d.Id() == "" {
+				if d.NewValueKnown("external_network_id") && d.Get("external_network_id").(string) == "" {
+					return fmt.Errorf("external_network_id is required when a router is created: the platform builds every router with a gateway. Remove it afterwards to detach the gateway")
+				}
+				return nil
+			}
+			if d.HasChange("external_network_id") {
 				return d.SetNewComputed("external_fixed_ip")
 			}
 			return nil
@@ -186,8 +199,13 @@ func resourceDtcloudRouterUpdate(ctx context.Context, d *schema.ResourceData, me
 		}
 	}
 
-	if d.HasChanges("external_network_id", "enable_snat") {
-		params := externalGatewayParams(d.Get("external_network_id").(string), d.Get("enable_snat").(bool))
+	wantNetwork := d.Get("external_network_id").(string)
+	if wantNetwork == "" && networkChanged {
+		if _, _, err := client.Router.DeleteExternalGatewayFromRouter(ctx, id, nil); err != nil {
+			return diag.Errorf("Error detaching the external gateway of router %q: %s", id, err)
+		}
+	} else if wantNetwork != "" && d.HasChanges("external_network_id", "enable_snat") {
+		params := externalGatewayParams(wantNetwork, d.Get("enable_snat").(bool))
 		if _, _, err := client.Router.AttachExternalGatewayToRouter(ctx, id, params, nil); err != nil {
 			return diag.Errorf("Error updating the external gateway of router %q: %s", id, err)
 		}
@@ -196,9 +214,11 @@ func resourceDtcloudRouterUpdate(ctx context.Context, d *schema.ResourceData, me
 	// Wait on the values that were asked for, not on the status: the router stays
 	// ACTIVE across an update.
 	wantName := d.Get("name").(string)
-	wantNetwork := d.Get("external_network_id").(string)
 	wantSnat := d.Get("enable_snat").(bool)
 	settled := func(details *dtgo.GetRouterDetails) bool {
+		if wantNetwork == "" {
+			return details.Name == wantName && details.ExternalGatewayInfo.NetworkID == ""
+		}
 		if details.Name != wantName ||
 			details.ExternalGatewayInfo.NetworkID != wantNetwork ||
 			details.ExternalGatewayInfo.EnableSnat != wantSnat {

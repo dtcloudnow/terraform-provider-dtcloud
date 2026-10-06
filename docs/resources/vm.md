@@ -116,11 +116,11 @@ Required:
 - `device_type` (String) One of: cdrom, disk. Changing this forces a new resource to be created.
 - `source_type` (String) Where the device comes from. One of: blank, image, volume, backup. Changing this forces a new resource to be created.
 - `volume_size` (Number) Size in GB (1-8192). Can be increased in place; decreasing is not supported.
-- `volume_type` (String) Storage policy / volume type the disk is created on. Can be changed in place.
 
 Optional:
 
 - `uuid` (String) ID of the source image, volume or backup. Omitted for blank devices. Changing this forces a new resource to be created.
+- `volume_type` (String) Storage policy / volume type the disk is created on. Required unless source_type is `volume`, where the existing volume keeps its own. Can be changed in place.
 
 
 <a id="nestedblock--network"></a>
@@ -219,6 +219,15 @@ Read-Only:
   and returns it to the configured `state`. In a plan, the resize that power-cycles the machine is the
   one where `status` also shows as known after apply, and the apply warns that the machine was
   restarted.
+* **Booting from an existing volume.** With `source_type = "volume"`, `uuid` is the volume and
+  `volume_type` is left out: the volume already has one, and the platform refuses it in the request.
+  Set `delete_on_termination = false` to keep the volume when the machine goes.
+* **Credentials.** One of `key_name`, `user_data` or `script` is required, since nothing else puts a
+  way in onto the guest. An install from an ISO — a `block_device` with `device_type = "cdrom"` —
+  is the exception: the installer runs on the console.
+* **A delete waits for the machine to settle.** A machine in the middle of a build, a reboot, a
+  migration or a resize waiting for confirmation is not deleted until that is over; the platform
+  treats a delete that lands mid-transition as something else.
 * **Growing a disk does not grow the filesystem.** After `volume_size` increases, extend the partition
   and the filesystem inside the guest (`growpart` and `resize2fs`, or your filesystem's equivalent);
   the apply warns about it. `volume_size` cannot be decreased.

@@ -213,6 +213,10 @@ func (f *fakeSecurityGroupAPI) create(w http.ResponseWriter, r *http.Request) {
 		validationError(w, `Invalid characters in "name". HTML tags and special characters (<, >, &, ', ") are not allowed.`)
 		return
 	}
+	if body.Description != "" && strings.TrimSpace(body.Description) == "" {
+		validationError(w, "'description' must not be empty or contain only spaces")
+		return
+	}
 
 	g := &fakeGroup{ID: f.nextID("sg"), Name: body.Name, Description: body.Description}
 	f.groups[g.ID] = g
@@ -282,9 +286,8 @@ func (f *fakeSecurityGroupAPI) update(w http.ResponseWriter, r *http.Request, id
 	}
 
 	g.Name = body.Name
-	// Only a description that was actually sent is applied. dt-go sends it as a
-	// pointer, so an empty string clears the value while a nil one leaves the key
-	// out and the platform keeps what it had.
+	// The update route allows an empty description, which is how one is cleared;
+	// a description that is left out keeps what the group had.
 	if _, sent := raw["description"]; sent {
 		g.Description = body.Description
 	}

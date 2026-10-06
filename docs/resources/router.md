@@ -12,9 +12,9 @@ description: |-
 
 Manages a virtual router: what gives private networks a way out to the internet, and a way to reach each other.
 
-A router always has an external gateway. The platform has no endpoint that creates one without,
-so `external_network_id` is required rather than optional, and every router consumes one public
-address from the project's quota.
+A router is created with an external gateway: the platform has no endpoint that creates one
+without, so `external_network_id` is required on create, and a router with a gateway consumes one
+public address from the project's quota. Removing the argument later detaches the gateway.
 
 Two things that belong to a router are **not** arguments here, because each has a lifecycle of its
 own: the private networks attached to it (`dtcloud_router_interface`) and its static routes
@@ -54,12 +54,12 @@ resource "dtcloud_router_interface" "app" {
 
 ### Required
 
-- `external_network_id` (String) ID of the external network the router reaches the outside through. Every router has one. Can be changed in place.
 - `name` (String) Name of the router. Can be changed in place.
 
 ### Optional
 
-- `enable_snat` (Boolean) Whether the gateway masquerades traffic from the private networks behind it. Can be changed in place.
+- `enable_snat` (Boolean) Whether the gateway masquerades traffic from the private networks behind it. Can be changed in place. Ignored while the router has no gateway.
+- `external_network_id` (String) ID of the external network the router reaches the outside through. Required when the router is created. Can be changed in place, and removing it detaches the gateway; the platform refuses that while an elastic IP relies on it.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 
 ### Read-Only

@@ -21,9 +21,9 @@ description: |-
 
 {{ tffile .ExampleFile }}
 
--> **There is nothing to change in place.** A route *is* its destination and next hop, so changing
-either is a different route. Both ends are checked during `terraform plan`, so a malformed one is an
-error before anything is sent.
+-> **Both ends change in place.** A new destination or next hop is one request that swaps the route
+for its new form, so there is no moment without it. Both ends are checked during `terraform plan`,
+so a malformed one is an error before anything is sent.
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -46,9 +46,10 @@ error before anything is sent.
 
 ## Timeouts
 
-`create` and `delete` each default to 10 minutes. Create does not return until the route is actually
-listed on the router, and delete not until it has gone: reading the value back is the only honest
-confirmation available, because the platform acknowledges these writes before applying them.
+`create`, `update` and `delete` each default to 10 minutes. None returns until the router's route
+list shows the result — the new route listed, the old one gone: reading the value back is the only
+honest confirmation available, because the platform acknowledges these writes before applying them,
+and answers a change to a route it does not have with success.
 
 ## Import
 

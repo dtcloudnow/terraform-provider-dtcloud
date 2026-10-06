@@ -12,24 +12,28 @@ description: |-
 
 Manages a disk image and the file behind it.
 
-Creating one is two requests and a wait: the first opens an empty record, the second uploads the
-file, and the image is usable only once it reaches `active`. Both happen during apply, because an
-image with no data is a record no machine can boot from.
+An image is taken from a disk that already exists on the platform: a volume, captured as it is at
+that moment, or a snapshot, which the platform turns into an image on its own. Either way nothing is
+uploaded from your machine, and the image is usable only once it reaches `active`.
 
 ## Example Usage
 
 ```terraform
+# From a volume: its contents at the moment of the call become the image.
 resource "dtcloud_image" "golden" {
-  name        = "golden-ubuntu-22.04"
-  source_file = "${path.module}/images/ubuntu-22.04.qcow2"
-  disk_format = "qcow2"
-  os_distro   = "ubuntu"
-  min_disk    = 20
+  name             = "golden-debian-12"
+  source_volume_id = dtcloud_volume.golden.id
+  disk_format      = "qcow2"
+  os_distro        = "debian12"
+  min_disk         = 10
+  visibility       = "private"
+}
 
-  min_ram    = 2048
-  visibility = "private"
-  uefi       = false
-  tags       = ["golden", "ubuntu"]
+# From a snapshot: the platform chooses the format itself.
+resource "dtcloud_image" "nightly" {
+  name               = "nightly-data"
+  source_snapshot_id = dtcloud_snapshot.nightly.id
+  os_distro          = "debian12"
 }
 ```
 
@@ -38,15 +42,16 @@ resource "dtcloud_image" "golden" {
 
 ### Required
 
-- `disk_format` (String) Format of the file, such as `qcow2` or `iso`. The accepted values come from the platform's own configuration rather than from a list in the provider, so an unsupported one is refused by the API during apply. Not the same thing as the `type` attribute, which is a display category derived from it. Changing this forces a new resource to be created.
 - `name` (String) Name of the image. Can be changed in place. Names are not unique on the platform, which is why `dtcloud_image` prefers a lookup by id.
-- `source_volume_id` (String) Volume to capture. Its contents at the moment of the call become the image; later writes to the volume do not reach it. The volume survives, and the image outlives it. There is no endpoint that replaces the data of an existing image, so pointing this at another volume builds a new one. Changing this forces a new resource to be created.
 
 ### Optional
 
 - `container_format` (String) Container wrapped around the disk data, `bare` unless you have a reason. Write-only: no endpoint reports it back. Changing this forces a new resource to be created.
+- `disk_format` (String) Format of the file, such as `qcow2` or `iso`. Required with `source_volume_id`, not accepted with `source_snapshot_id`. The accepted values come from the platform's own configuration rather than from a list in the provider, so an unsupported one is refused by the API during apply. Not the same thing as the `type` attribute, which is a display category derived from it. Changing this forces a new resource to be created.
 - `min_disk` (Number) Smallest volume, in GB, a machine built from this image needs. The capture derives it from the size of the source volume; set it to override, on create or later. The API reports it as the text `20 GB`, which the provider parses back into a number.
 - `os_distro` (String) Distribution the image carries, such as `debian12`. The capture takes this from the source volume, so leaving it out inherits whatever the volume was built from. Set it to override, on create or later; the accepted values are the platform's and are checked by the API.
+- `source_snapshot_id` (String) Snapshot to build the image from, instead of a volume. The platform chooses the file format itself, so `disk_format` and `container_format` are not accepted alongside it. Changing this builds a new image. Changing this forces a new resource to be created.
+- `source_volume_id` (String) Volume to capture. Its contents at the moment of the call become the image; later writes to the volume do not reach it. The volume survives, and the image outlives it. There is no endpoint that replaces the data of an existing image, so pointing this at another volume builds a new one. Changing this forces a new resource to be created.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `visibility` (String) Who can see the image: `private`, `shared` or `community`. Defaults to `shared`. Can be changed in place. `public` is not accepted: publishing needs the `publicize_image` permission, which customer accounts are not granted, and the platform answers 403 on both the capture and the update.
 
@@ -71,17 +76,18 @@ Optional:
 ## Behaviour worth knowing
 
 * **What changes in place.** `name`, `os_distro`, `min_disk` and `visibility`, one request each.
-  Everything else builds a new image, the file included: no endpoint replaces the data of an
-  existing image.
-* **The file is sent during apply, in full.** A large image makes for a long apply, and the `create`
-  timeout has to cover the transfer as well as the platform's own work afterwards. The file size is
-  declared before the transfer starts, so an image too large for the platform is refused before
-  anything is sent.
-* **A failed upload leaves nothing behind.** The platform deletes an image whose upload fails. There
-  is no half-built record to clean up, and the next apply creates the image again.
-* **Write-only arguments.** `min_ram` and `tags` are accepted when the image is created and reported
-  by no endpoint, so they cannot drift and do not survive an import. `disk_format` is not read back
-  either: the platform reports the derived `type` instead.
+  Everything else builds a new image: no endpoint replaces the data of an existing image.
+* **The capture names nothing.** Neither source reports the image it made, so the provider records
+  the images that exist before the request and takes the new one with the configured name. Two
+  images with the same name created at once cannot be told apart.
+* **A snapshot's image is shaped by the platform.** It chooses the format and makes the image
+  private; `disk_format` and `container_format` are refused alongside `source_snapshot_id`, and the
+  configured `visibility`, `os_distro` and `min_disk` are applied once the image is active.
+* **`os_distro` is inherited, or absent.** A capture copies it from the source volume. An image
+  taken from a blank volume, or from a snapshot of one, has none until one is set.
+* **Write-only arguments.** The source, `disk_format` and `container_format` are reported by no
+  endpoint, so they cannot drift and do not survive an import. The platform reports the derived
+  `type` instead of `disk_format`.
 * **`protected` is deliberately not exposed.** The API accepts it when an image is created but cannot
   clear it afterwards, which would make the image impossible to destroy through this provider. If a
   destroy is refused because the image was marked protected elsewhere, the mark has to be cleared
@@ -90,15 +96,15 @@ Optional:
 ## Timeouts
 
 `create` defaults to 2 hours, `update` to 15 minutes and `delete` to 30 minutes. The `create`
-default covers the upload itself, which takes as long as sending the file over your connection;
-raise it for a large image on a slow link. Override them with a `timeouts` block:
+default covers the platform copying the disk into the image, which scales with its size. Override
+them with a `timeouts` block:
 
 ```terraform
 resource "dtcloud_image" "golden" {
   # ...
 
   timeouts {
-    create = "6h"
+    create = "4h"
   }
 }
 ```
@@ -106,22 +112,22 @@ resource "dtcloud_image" "golden" {
 ## Import
 
 ```shell
-# The file behind an image, its format, min_ram and tags are not reported by any
-# endpoint: read the import notes before the first apply.
+# The source and the formats are not reported by any endpoint: read the import
+# notes before the first apply.
 terraform import dtcloud_image.golden 1f6b8d24-3e70-49ca-8d15-4b2f7a9c6e77
 ```
 
-`name`, `os_distro`, `min_disk`, `visibility` and `uefi` are read back. `source_file`,
-`source_file_hash`, `disk_format`, `min_ram` and `tags` are not reported by any endpoint, so they
-are empty after an import. All five force a new image, so the first plan proposes to rebuild it
-even when the configuration matches what was uploaded. To keep the imported image, ignore them:
+`name`, `os_distro`, `min_disk`, `visibility` and `uefi` are read back. `source_volume_id`,
+`source_snapshot_id`, `disk_format` and `container_format` are not reported by any endpoint, so they
+are empty after an import. They force a new image, so the first plan proposes to rebuild it even
+when the configuration matches. To keep the imported image, ignore them:
 
 ```terraform
 resource "dtcloud_image" "golden" {
   # ...
 
   lifecycle {
-    ignore_changes = [source_file, source_file_hash, disk_format, min_ram, tags]
+    ignore_changes = [source_volume_id, source_snapshot_id, disk_format, container_format]
   }
 }
 ```

@@ -350,7 +350,9 @@ func refreshBlockDevices(d *schema.ResourceData, volumes dtgo.GetVmVolumeAttachm
 			updated["volume_size"] = volumes[j].Size
 			updated["volume_type"] = volumes[j].StoragePolicy
 			updated["delete_on_termination"] = volumes[j].DeleteOnTermination
-			if i == 0 && imageID != "" {
+			// A disk booted from an existing volume reports the image that volume was
+			// made from; its uuid is the volume, and must stay so.
+			if i == 0 && imageID != "" && device["source_type"] == "image" {
 				updated["uuid"] = imageID
 			}
 		}
@@ -450,6 +452,44 @@ func waitForVMStatus(ctx context.Context, client *dtgo.Client, vmID string, targ
 
 // waitForVMGone blocks until the VM stops resolving, so destroy does not return
 // while the instance is still being torn down.
+// waitForVMDeletable blocks while the VM is in the middle of something, so a
+// delete never lands mid-transition. A settled state is deletable, ERROR
+// included: the platform leaves a VM there for good.
+func waitForVMDeletable(ctx context.Context, client *dtgo.Client, vmID string, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		Pending: []string{"busy"},
+		Target:  []string{"settled"},
+		Refresh: func() (interface{}, string, error) {
+			details, _, err := client.VirtualMachine.GetVirtualMachineDetails(ctx, vmID, nil)
+			if err != nil {
+				if dterr.IsNotFound(err) {
+					return "gone", "settled", nil
+				}
+				return nil, "", err
+			}
+			if details.TaskState != "" || transitional[details.Status] {
+				return details, "busy", nil
+			}
+			return details, "settled", nil
+		},
+		Timeout:      timeout,
+		Delay:        wait.Pace(2 * time.Second),
+		PollInterval: wait.Pace(3 * time.Second),
+	}
+	if _, err := stateConf.WaitForStateContext(ctx); err != nil {
+		return fmt.Errorf("the VM did not settle before the delete: %w", err)
+	}
+	return nil
+}
+
+// transitional are the statuses a VM passes through; VERIFY_RESIZE among them,
+// since the platform settles it on its own.
+var transitional = map[string]bool{
+	statusBuild: true, statusVerifyResize: true,
+	"REBUILD": true, "REBOOT": true, "HARD_REBOOT": true, "RESIZE": true,
+	"REVERT_RESIZE": true, "MIGRATING": true, "PASSWORD": true,
+}
+
 func waitForVMGone(ctx context.Context, client *dtgo.Client, vmID string, timeout time.Duration) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"present"},

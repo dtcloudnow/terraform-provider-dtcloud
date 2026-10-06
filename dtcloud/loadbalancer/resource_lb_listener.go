@@ -2,6 +2,7 @@ package loadbalancer
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -88,22 +89,25 @@ func ResourceDtcloudLBListener() *schema.Resource {
 				Description: "CIDRs permitted to reach this listener.",
 			},
 			"timeout_client_data": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Client inactivity timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Client inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"timeout_member_connect": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Member connect timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Member connect timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"timeout_member_data": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Member inactivity timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Member inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"insert_headers": insertHeadersSchema(false),
 
@@ -129,6 +133,7 @@ func ResourceDtcloudLBListener() *schema.Resource {
 func resourceDtcloudLBListenerCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	// The create endpoint does not report which listener it made, so the new one is
 	// identified by diffing the list before and after.
@@ -251,14 +256,16 @@ func applyListenerUpdate(ctx context.Context, d *schema.ResourceData, meta inter
 	if v, ok := d.GetOk("connection_limit"); ok {
 		opts.ConnectionLimit = intPtr(v.(int))
 	}
+	// Milliseconds in the schema and on the platform, but the update endpoint
+	// takes seconds and multiplies them itself.
 	if v, ok := d.GetOk("timeout_client_data"); ok {
-		opts.TimeoutClientData = intPtr(v.(int))
+		opts.TimeoutClientData = intPtr(v.(int) / 1000)
 	}
 	if v, ok := d.GetOk("timeout_member_connect"); ok {
-		opts.TimeoutMemberConnect = intPtr(v.(int))
+		opts.TimeoutMemberConnect = intPtr(v.(int) / 1000)
 	}
 	if v, ok := d.GetOk("timeout_member_data"); ok {
-		opts.TimeoutMemberData = intPtr(v.(int))
+		opts.TimeoutMemberData = intPtr(v.(int) / 1000)
 	}
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutUpdate), func() error {
@@ -276,6 +283,7 @@ func applyListenerUpdate(ctx context.Context, d *schema.ResourceData, meta inter
 func resourceDtcloudLBListenerDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	listenerID := d.Get("listener_id").(string)
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
@@ -327,4 +335,13 @@ func importLBChild(shape string, fields ...string) schema.StateContextFunc {
 		d.SetId(compositeID(parts...))
 		return []*schema.ResourceData{d}, nil
 	}
+}
+
+// wholeSeconds refuses a listener timeout the update endpoint cannot carry: it
+// takes seconds, so anything finer would be rounded away.
+func wholeSeconds(v interface{}, key string) ([]string, []error) {
+	if ms := v.(int); ms%1000 != 0 {
+		return nil, []error{fmt.Errorf("%s must be a multiple of 1000 (whole seconds), got %d", key, ms)}
+	}
+	return nil, nil
 }

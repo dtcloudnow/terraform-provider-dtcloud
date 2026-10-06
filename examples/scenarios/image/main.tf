@@ -16,80 +16,73 @@ terraform {
 # Or run `terraform-provider-dtcloud configure` once and drop them all.
 provider "dtcloud" {}
 
-variable "source_file" {
+variable "base_image" {
   type        = string
-  description = "Path to the local disk file to upload. Keep it small for a throwaway run: apply blocks for as long as the transfer takes."
-}
-
-variable "disk_format" {
-  type        = string
-  description = "Format of the file, e.g. qcow2 or iso. The accepted values come from the platform, so an unsupported one is refused during apply."
-  default     = "qcow2"
+  description = "Name of a public image to start from."
+  default     = "Debian-12-Cloudimage-NEW.qcow2"
 }
 
 variable "os_distro" {
   type        = string
-  description = "Distribution the image carries. Validated by the platform, not the provider, and the names carry a version: ubuntu20.04, centos8, debian10, win2k19."
-  default     = "ubuntu20.04"
+  description = "Distribution the new images carry. Validated by the platform, not the provider, and the names carry a version: ubuntu22.04, debian12, win2k19."
+  default     = "debian12"
 }
 
-variable "min_disk" {
-  type        = number
-  description = "Smallest volume in GB a machine built from this image needs."
-  default     = 20
+data "dtcloud_images" "base" {
+  name = var.base_image
 }
 
-# The image. Creating it opens a record and then uploads the file; the resource
-# is not finished until the platform reports the image as active.
-resource "dtcloud_image" "example" {
-  name        = "terraform-image-example"
-  source_file = var.source_file
-  disk_format = var.disk_format
-  os_distro   = var.os_distro
-  min_disk    = var.min_disk
-
-  # Without this, a file that changes in place goes unnoticed: nothing reads it
-  # during plan.
-  source_file_hash = filesha256(var.source_file)
+data "dtcloud_storage_policies" "default" {
+  name = "default"
 }
 
-# The same image read back. Looking one up by id is unambiguous; names are not
-# unique on the platform.
-data "dtcloud_image" "example" {
-  id = dtcloud_image.example.id
+# A volume built from the public image: the disk both images are taken from.
+resource "dtcloud_volume" "golden" {
+  name           = "terraform-image-golden"
+  size           = 10
+  storage_policy = data.dtcloud_storage_policies.default.policies[0].name
+  image_id       = data.dtcloud_images.base.images[0].id
+}
+
+# An image captured from the volume.
+resource "dtcloud_image" "from_volume" {
+  name             = "terraform-image-from-volume"
+  source_volume_id = dtcloud_volume.golden.id
+  disk_format      = "qcow2"
+  os_distro        = var.os_distro
+  visibility       = "private"
+}
+
+# The same disk, frozen in a snapshot, and an image built from that. The
+# platform chooses the format and makes it private; the visibility below is
+# applied afterwards.
+resource "dtcloud_snapshot" "golden" {
+  name      = "terraform-image-golden"
+  volume_id = dtcloud_volume.golden.id
+}
+
+resource "dtcloud_image" "from_snapshot" {
+  name               = "terraform-image-from-snapshot"
+  source_snapshot_id = dtcloud_snapshot.golden.id
+  os_distro          = var.os_distro
+  visibility         = "shared"
 }
 
 # Every image this project can see, narrowed to the ones that can be built from.
 data "dtcloud_images" "usable" {
   status     = "active"
-  depends_on = [dtcloud_image.example]
+  depends_on = [dtcloud_image.from_volume, dtcloud_image.from_snapshot]
 }
 
-# The platform's own catalogue, which is a different list: it is the only place
-# that says which flavors an image may be built on.
-data "dtcloud_image_versions" "catalogue" {}
-
-output "image_id" {
-  description = "ID of the uploaded image, for block_device.image_id on dtcloud_vm."
-  value       = dtcloud_image.example.id
-}
-
-output "image_status" {
-  description = "Only an active image can be built from."
-  value       = data.dtcloud_image.example.status
-}
-
-output "image_size" {
-  description = "Formatted by the platform, e.g. 1.5 GB. There is no endpoint that reports a byte count."
-  value       = data.dtcloud_image.example.size
+output "image_ids" {
+  description = "IDs of the two images, for block_device.uuid on dtcloud_vm."
+  value = {
+    from_volume   = dtcloud_image.from_volume.id
+    from_snapshot = dtcloud_image.from_snapshot.id
+  }
 }
 
 output "usable_image_names" {
   description = "Names of every image in this project that is ready to build from."
   value       = [for i in data.dtcloud_images.usable.images : i.name]
-}
-
-output "catalogue" {
-  description = "The platform's image catalogue, sorted by family and version."
-  value       = [for v in data.dtcloud_image_versions.catalogue.versions : "${v.type} ${v.version} (${v.id})"]
 }

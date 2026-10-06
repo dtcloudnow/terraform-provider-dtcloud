@@ -2,6 +2,7 @@ package securitygroup
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -41,10 +42,13 @@ func ResourceDtcloudSecurityGroup() *schema.Resource {
 				Description: "Name of the security group. Can be changed in place. Names are not required to be unique.",
 			},
 			"description": {
-				Type:         schema.TypeString,
-				Optional:     true,
-				ValidateFunc: validation.StringMatch(nameCharset, "description "+nameCharsetMessage),
-				Description:  "Description of the security group. Can be changed in place, and removing it clears it.",
+				Type:     schema.TypeString,
+				Optional: true,
+				ValidateFunc: validation.All(
+					validation.StringMatch(nameCharset, "description "+nameCharsetMessage),
+					validation.StringDoesNotMatch(onlySpaces, "description must not be only spaces -- the API rejects it"),
+				),
+				Description: "Description of the security group. Can be changed in place, and removing it clears it.",
 			},
 
 			"inbound_rule":  cookedRuleSchema("Inbound rules as the platform displays them. Read-only; manage rules with dtcloud_security_group_rule."),
@@ -110,12 +114,12 @@ func resourceDtcloudSecurityGroupUpdate(ctx context.Context, d *schema.ResourceD
 	client := meta.(*config.CombinedConfig).DTClient()
 
 	// `name` goes every time: the update route marks it required. `description`
-	// is sent by pointer so clearing it reaches the API as an empty string
-	// instead of being dropped by omitempty, which would leave the old text.
-	description := d.Get("description").(string)
-	params := dtgo.UpdateSecurityGroupParams{
-		Name:        d.Get("name").(string),
-		Description: &description,
+	// goes when it has text or is being cleared. An empty one that was already
+	// empty stays out, so renaming a group that never had a description does not
+	// depend on the platform accepting an empty string.
+	params := dtgo.UpdateSecurityGroupParams{Name: d.Get("name").(string)}
+	if description := d.Get("description").(string); description != "" || d.HasChange("description") {
+		params.Description = &description
 	}
 
 	if _, _, err := client.SecurityGroup.UpdateSecurityGroup(ctx, d.Id(), params, nil); err != nil {
@@ -140,3 +144,5 @@ func resourceDtcloudSecurityGroupDelete(ctx context.Context, d *schema.ResourceD
 	d.SetId("")
 	return nil
 }
+
+var onlySpaces = regexp.MustCompile(`^\s+$`)
