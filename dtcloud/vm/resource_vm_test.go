@@ -341,3 +341,186 @@ resource "dtcloud_vm" "userdata" {
 		},
 	})
 }
+
+// TestAccDtcloudVM_bootFromExistingVolume boots from a volume that already
+// exists. Found live: the platform refuses volume_type for such a disk, so the
+// field must not be sent — and must still be required for every other source.
+func TestAccDtcloudVM_bootFromExistingVolume(t *testing.T) {
+	api := newFakeVMAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	vm := func(source, volumeType string) string {
+		return acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_vm" "test" {
+  name      = "tf-acc-volboot"
+  flavor_id = "flavor-small"
+  key_name  = "tf-acc-key"
+
+  network {
+    uuid            = "11111111-2222-3333-4444-555555555555"
+    security_groups = ["sg-default"]
+    fixed_ip {
+      ip_version = 4
+    }
+  }
+
+  block_device {
+    boot_index            = 0
+    volume_size           = 20
+    source_type           = %q
+    device_type           = "disk"
+    destination_type      = "volume"
+    delete_on_termination = false
+    uuid                  = "vol-0001"
+    %s
+  }
+}
+`, source, volumeType)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      vm("image", ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`volume_type is required unless source_type is "volume"`),
+			},
+			{
+				Config: vm("volume", ""),
+				Check: func(*terraform.State) error {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					if n := len(api.createTypes); n != 1 || api.createTypes[0] != "volume" {
+						return fmt.Errorf("create requests carried type %q, want one \"volume\"", api.createTypes)
+					}
+					return nil
+				},
+			},
+			{
+				Config:   vm("volume", ""),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
+// TestAccDtcloudVM_credentialsNotAskedForAnISO keeps asking for key_name,
+// user_data or script, except for an install from an ISO: the installer runs on
+// the console and none of the three reaches it.
+func TestAccDtcloudVM_credentialsNotAskedForAnISO(t *testing.T) {
+	api := newFakeVMAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	vm := func(deviceType string) string {
+		return acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_vm" "test" {
+  name      = "tf-acc-nocreds"
+  flavor_id = "flavor-small"
+
+  network {
+    uuid            = "11111111-2222-3333-4444-555555555555"
+    security_groups = ["sg-default"]
+    fixed_ip {
+      ip_version = 4
+    }
+  }
+
+  block_device {
+    boot_index            = 0
+    volume_size           = 20
+    source_type           = "image"
+    device_type           = %q
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+    uuid                  = "img-0001"
+  }
+}
+`, deviceType)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      vm("disk"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`one of key_name, user_data or script is required`),
+			},
+			{
+				Config:             vm("cdrom"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// TestAccDtcloudVM_notDeletedMidTransition destroys a VM that is still
+// rebooting. The delete must wait for the reboot to finish rather than land in
+// the middle of it.
+func TestAccDtcloudVM_notDeletedMidTransition(t *testing.T) {
+	api := newFakeVMAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_vm" "test" {
+  name      = "tf-acc-busy"
+  flavor_id = "flavor-small"
+  key_name  = "tf-acc-key"
+
+  network {
+    uuid            = "11111111-2222-3333-4444-555555555555"
+    security_groups = ["sg-default"]
+    fixed_ip {
+      ip_version = 4
+    }
+  }
+
+  block_device {
+    boot_index            = 0
+    volume_size           = 20
+    source_type           = "image"
+    device_type           = "disk"
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+    uuid                  = "img-0001"
+  }
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy: func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			if api.deletesWhileBusy > 0 {
+				return fmt.Errorf("%d delete(s) reached the VM while it was rebooting", api.deletesWhileBusy)
+			}
+			for id, v := range api.vms {
+				if !v.deleted {
+					return fmt.Errorf("VM %s survived the destroy", id)
+				}
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: func(*terraform.State) error {
+					// Busy through the post-step refresh and plan, and into the destroy.
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					for _, v := range api.vms {
+						v.busyPolls = 8
+					}
+					return nil
+				},
+			},
+		},
+	})
+}

@@ -101,6 +101,7 @@ func ResourceDtcloudLBPool() *schema.Resource {
 func resourceDtcloudLBPoolCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	before, _, err := client.LoadBalancer.ListLoadBalancerPools(ctx, lbID, nil)
 	if err != nil {
@@ -230,6 +231,7 @@ func applyPoolUpdate(ctx context.Context, d *schema.ResourceData, meta interface
 func resourceDtcloudLBPoolDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	poolID := d.Get("pool_id").(string)
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {

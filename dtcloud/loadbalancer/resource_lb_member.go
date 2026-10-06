@@ -133,6 +133,7 @@ func ResourceDtcloudLBMember() *schema.Resource {
 func resourceDtcloudLBMemberCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	poolID := bareID(d.Get("pool_id").(string))
 
 	before, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
@@ -277,6 +278,7 @@ func resourceDtcloudLBMemberUpdate(ctx context.Context, d *schema.ResourceData, 
 func resourceDtcloudLBMemberDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	poolID := bareID(d.Get("pool_id").(string))
 	memberID := d.Get("member_id").(string)
 

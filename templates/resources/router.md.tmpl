@@ -17,9 +17,9 @@ description: |-
 
 {{ .Description | trimspace }}
 
-A router always has an external gateway. The platform has no endpoint that creates one without,
-so `external_network_id` is required rather than optional, and every router consumes one public
-address from the project's quota.
+A router is created with an external gateway: the platform has no endpoint that creates one
+without, so `external_network_id` is required on create, and a router with a gateway consumes one
+public address from the project's quota. Removing the argument later detaches the gateway.
 
 Two things that belong to a router are **not** arguments here, because each has a lifecycle of its
 own: the private networks attached to it (`dtcloud_router_interface`) and its static routes

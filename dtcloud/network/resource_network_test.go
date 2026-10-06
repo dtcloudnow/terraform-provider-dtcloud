@@ -220,3 +220,135 @@ resource "dtcloud_network" "bad" {
 		},
 	})
 }
+
+func noGatewayConfig(endpoint string, noGateway bool) string {
+	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(`
+resource "dtcloud_network" "test" {
+  name       = "tf-acc-isolated"
+  cidr       = "10.20.40.0/24"
+  no_gateway = %t
+}
+`, noGateway)
+}
+
+// TestAccDtcloudNetwork_gatewayRemoved creates a network without a gateway,
+// gives it one back and takes it away again. Leaving gateway_ip out means "let
+// the platform pick", so removing it takes no_gateway, sent as a null gateway.
+func TestAccDtcloudNetwork_gatewayRemoved(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	platformGateway := func(want string) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			for _, n := range api.networks {
+				if !n.deleted && n.subnet.Gateway != want {
+					return fmt.Errorf("platform gateway = %q, want %q", n.subnet.Gateway, want)
+				}
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: noGatewayConfig(server.URL, true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "no_gateway", "true"),
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", ""),
+					platformGateway(""),
+				),
+			},
+			{
+				ResourceName:      "dtcloud_network.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: noGatewayConfig(server.URL, false),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "no_gateway", "false"),
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", "10.20.40.1"),
+					platformGateway("10.20.40.1"),
+				),
+			},
+			{
+				Config: noGatewayConfig(server.URL, true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", ""),
+					platformGateway(""),
+				),
+			},
+		},
+	})
+}
+
+func poolsConfig(endpoint, pools string) string {
+	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(`
+resource "dtcloud_network" "test" {
+  name             = "tf-acc-nopools"
+  cidr             = "10.20.50.0/24"
+  allocation_pools = %s
+}
+`, pools)
+}
+
+// TestAccDtcloudNetwork_allocationPoolsEmptied writes `allocation_pools = []`,
+// which an Optional+Computed list would otherwise read as "keep the platform's".
+func TestAccDtcloudNetwork_allocationPoolsEmptied(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	platformPools := func(want int) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			for _, n := range api.networks {
+				if !n.deleted && len(n.subnet.AllocationPools) != want {
+					return fmt.Errorf("platform has %d allocation pools, want %d", len(n.subnet.AllocationPools), want)
+				}
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: poolsConfig(server.URL, `[{ start = "10.20.50.10", end = "10.20.50.20" }]`),
+				Check:  platformPools(1),
+			},
+			{
+				Config: poolsConfig(server.URL, `[]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "allocation_pools.#", "0"),
+					platformPools(0),
+				),
+			},
+		},
+	})
+}
+
+// TestAccDtcloudNetwork_createdWithoutPools gets there in one apply: the create
+// route fills in a default pool, so the provider empties it straight after.
+func TestAccDtcloudNetwork_createdWithoutPools(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: poolsConfig(server.URL, `[]`),
+				Check:  resource.TestCheckResourceAttr("dtcloud_network.test", "allocation_pools.#", "0"),
+			},
+		},
+	})
+}

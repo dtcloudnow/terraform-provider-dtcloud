@@ -21,10 +21,12 @@ description: |-
 
 {{ tffile .ExampleFile }}
 
-!> **Every argument here forces a new resource.** There is no update endpoint for the chain as a
-unit, so changing the probe interval recreates the listener and drops the members with it. Prefer
-`dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` and `dtcloud_lb_health_monitor` unless
-you specifically want the atomic shape, and never mix the two styles on one load balancer.
+-> **Most arguments change in place.** There is no update endpoint for the chain as a unit, so each
+part is changed through its own — the listener, the pool, the health monitor and the members — the
+way the console does it. The protocols, the ports, the probe `type` and the TLS material force a new
+pool, and so does emptying `allowed_cidrs`, which the listener endpoint cannot carry. Never mix this
+resource with `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` and
+`dtcloud_lb_health_monitor` on one load balancer.
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -34,16 +36,30 @@ you specifically want the atomic shape, and never mix the two styles on one load
   That asymmetry belongs to the API: this endpoint converts, the listener endpoint does not.
 * **Left unset, the platform fills several values in** -- the timings, `url_path` and
   `connection_limit` -- and reports what it chose. They are Computed for that reason; without it an
-  omitted value would disagree with the report and, being ForceNew, propose a rebuild on every plan.
+  omitted value would disagree with the report and read as a change on every plan.
+* **A member to be removed is found by its address.** The member list reports addresses but no
+  ports, so two members on one address cannot be told apart; removing one of them is refused and the
+  pool has to be replaced instead.
 * **`health_monitor.protocol` is the probe type**, not a network protocol.
 
 ## Timeouts
 
-`create` and `delete` each default to 30 minutes. There is no update.
+`create`, `update` and `delete` each default to 20 minutes.
 
 ## Import
 
 {{ codefile "shell" .ImportFile }}
 
-`member` blocks do not survive an import: nothing reports a member's port. Import a balancing pool
-only when it declares no members, or accept that the first apply rebuilds it.
+`member` blocks do not survive an import: nothing reports a member's port. Declared members come
+back empty and the first plan proposes to add them again, which the platform refuses as duplicates.
+Import a balancing pool that declares no members, or ignore them:
+
+```terraform
+resource "dtcloud_lb_balancing_pool" "web" {
+  # ...
+
+  lifecycle {
+    ignore_changes = [member]
+  }
+}
+```

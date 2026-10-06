@@ -186,3 +186,57 @@ func TestAccDtcloudRouterStaticRoute_rejectsMalformedEnds(t *testing.T) {
 		},
 	})
 }
+
+// TestAccDtcloudRouterStaticRoute_changedInPlace moves a route to a new next
+// hop, then to a new destination. Each is one update request — no remove and
+// add with a moment between them where the route is missing.
+func TestAccDtcloudRouterStaticRoute_changedInPlace(t *testing.T) {
+	api := newFakeRouterAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	onPlatform := func(destination, nextHop string, updates int) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			rt := theRouter(api)
+			if rt == nil {
+				return fmt.Errorf("the router is gone")
+			}
+			if len(rt.Routes) != 1 || rt.Routes[0].Destination != destination || rt.Routes[0].NextHop != nextHop {
+				return fmt.Errorf("platform routes = %+v, want only %s via %s", rt.Routes, destination, nextHop)
+			}
+			if api.routeAdds != 1 || api.routeRemovals != 0 || api.routeUpdates != updates {
+				return fmt.Errorf("adds=%d removals=%d updates=%d, want 1, 0 and %d",
+					api.routeAdds, api.routeRemovals, api.routeUpdates, updates)
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      checkRoutesGone(api),
+		Steps: []resource.TestStep{
+			{
+				Config: staticRouteConfig(server.URL, "192.168.50.0/24", "10.0.10.9"),
+				Check:  onPlatform("192.168.50.0/24", "10.0.10.9", 0),
+			},
+			{
+				Config: staticRouteConfig(server.URL, "192.168.50.0/24", "10.0.10.20"),
+				Check: resource.ComposeTestCheckFunc(
+					onPlatform("192.168.50.0/24", "10.0.10.20", 1),
+					resource.TestMatchResourceAttr("dtcloud_router_static_route.test", "id", regexp.MustCompile(`:192\.168\.50\.0/24:10\.0\.10\.20$`)),
+				),
+			},
+			{
+				Config: staticRouteConfig(server.URL, "192.168.70.0/24", "10.0.10.20"),
+				Check:  onPlatform("192.168.70.0/24", "10.0.10.20", 2),
+			},
+			{
+				Config:   staticRouteConfig(server.URL, "192.168.70.0/24", "10.0.10.20"),
+				PlanOnly: true,
+			},
+		},
+	})
+}

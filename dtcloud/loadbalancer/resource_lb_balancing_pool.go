@@ -2,6 +2,7 @@ package loadbalancer
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -15,19 +16,21 @@ import (
 // ResourceDtcloudLBBalancingPool builds a listener, its pool, a health monitor
 // and the members in a single call.
 //
-// There is no update endpoint for the chain as a unit, so every argument here is
-// ForceNew — changing the probe interval recreates the listener and drops the
-// members with it. `member` blocks do not survive `terraform import` either:
+// There is no update endpoint for the chain as a unit, but each part it built
+// has its own, and Update goes through those the way the console does. What
+// Octavia cannot change — the protocols, the ports, the probe type — and the
+// TLS material stay ForceNew. `member` blocks do not survive `terraform import`:
 // nothing reports a member's port.
 //
 // Prefer the granular resources unless the atomic shape is what you want, and do
 // not mix the two styles on the same load balancer.
 func ResourceDtcloudLBBalancingPool() *schema.Resource {
 	return &schema.Resource{
-		Description: "Builds a listener, its pool, a health monitor and the members in a single call. A create-only shortcut; prefer the granular resources.",
+		Description: "Builds a listener, its pool, a health monitor and the members in a single call, and changes them in place afterwards.",
 
 		CreateContext: resourceDtcloudLBBalancingPoolCreate,
 		ReadContext:   resourceDtcloudLBBalancingPoolRead,
+		UpdateContext: resourceDtcloudLBBalancingPoolUpdate,
 		DeleteContext: resourceDtcloudLBBalancingPoolDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: importLBChild("<lb-id>:<balancing-pool-id>", "lb_id", "balancing_pool_id"),
@@ -60,14 +63,12 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 			"lb_algorithm": {
 				Type:         schema.TypeString,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.StringInSlice([]string{"LEAST_CONNECTIONS", "ROUND_ROBIN", "SOURCE_IP"}, false),
 				Description:  "Balancing algorithm.",
 			},
 			"sticky_session": {
 				Type:        schema.TypeBool,
 				Required:    true,
-				ForceNew:    true,
 				Description: "Whether to pin a client to the member it first reached.",
 			},
 
@@ -98,28 +99,24 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 			"interval": {
 				Type:         schema.TypeInt,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IntBetween(5, 300),
 				Description:  "Seconds between probes (5-300).",
 			},
 			"timeout": {
 				Type:         schema.TypeInt,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IntBetween(5, 60),
 				Description:  "Seconds to wait for a probe response (5-60).",
 			},
 			"healthy_threshold": {
 				Type:         schema.TypeInt,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IntBetween(1, 10),
 				Description:  "Consecutive successes before a member counts as healthy.",
 			},
 			"unhealthy_threshold": {
 				Type:         schema.TypeInt,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IntBetween(1, 10),
 				Description:  "Consecutive failures before a member counts as unhealthy.",
 			},
@@ -127,7 +124,6 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 				Type:        schema.TypeString,
 				Optional:    true,
 				Computed:    true,
-				ForceNew:    true,
 				Description: "Path requested by HTTP and HTTPS probes.",
 			},
 
@@ -152,13 +148,11 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 				Type:        schema.TypeInt,
 				Optional:    true,
 				Computed:    true,
-				ForceNew:    true,
 				Description: "Maximum number of concurrent connections. -1 means no limit.",
 			},
 			"allowed_cidrs": {
 				Type:        schema.TypeList,
 				Optional:    true,
-				ForceNew:    true,
 				Elem:        &schema.Schema{Type: schema.TypeString},
 				Description: "CIDRs permitted to reach the listener.",
 			},
@@ -166,35 +160,31 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 			// and the listener endpoint does not. Computed as well as Optional because
 			// the platform fills these in when they are left out and reports what it
 			// filled in — Optional alone would propose a rebuild on every plan.
-			"timeout_client_data":    {Type: schema.TypeInt, Optional: true, Computed: true, ForceNew: true, Description: "Client inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
-			"timeout_member_connect": {Type: schema.TypeInt, Optional: true, Computed: true, ForceNew: true, Description: "Member connect timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
-			"timeout_member_data":    {Type: schema.TypeInt, Optional: true, Computed: true, ForceNew: true, Description: "Member inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
+			"timeout_client_data":    {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Client inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
+			"timeout_member_connect": {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Member connect timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
+			"timeout_member_data":    {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Member inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
 
 			"member": {
 				Type:        schema.TypeList,
 				Optional:    true,
-				ForceNew:    true,
 				Description: "Back-end members created together with the pool.",
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
 						"address": {
 							Type:         schema.TypeString,
 							Required:     true,
-							ForceNew:     true,
 							ValidateFunc: validation.IsIPAddress,
 							Description:  "IP address of the member.",
 						},
 						"compute_server_id": {
 							Type:         schema.TypeString,
 							Required:     true,
-							ForceNew:     true,
 							ValidateFunc: validation.NoZeroValues,
 							Description:  "ID of the VM behind this address.",
 						},
 						"protocol_port": {
 							Type:         schema.TypeInt,
 							Required:     true,
-							ForceNew:     true,
 							ValidateFunc: validation.IsPortNumber,
 							Description:  "Port the member listens on.",
 						},
@@ -217,11 +207,24 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 				Elem:        &schema.Schema{Type: schema.TypeString},
 				Description: "Operating state of each member.",
 			},
-			"insert_headers": insertHeadersSchema(true),
+			"insert_headers": insertHeadersSchema(false),
+		},
+
+		// Clearing allowed_cidrs cannot go through the listener endpoint, which drops
+		// an empty list; that one change rebuilds the pool instead.
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+			if d.Id() == "" || !d.HasChange("allowed_cidrs") {
+				return nil
+			}
+			if list, _ := d.Get("allowed_cidrs").([]interface{}); len(list) == 0 {
+				return d.ForceNew("allowed_cidrs")
+			}
+			return nil
 		},
 
 		Timeouts: &schema.ResourceTimeout{
 			Create: schema.DefaultTimeout(20 * time.Minute),
+			Update: schema.DefaultTimeout(20 * time.Minute),
 			Delete: schema.DefaultTimeout(20 * time.Minute),
 		},
 	}
@@ -230,6 +233,7 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 func resourceDtcloudLBBalancingPoolCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	before, _, err := client.LoadBalancer.ListLoadBalancerBalancingPools(ctx, lbID, nil)
 	if err != nil {
@@ -330,8 +334,8 @@ func resourceDtcloudLBBalancingPoolRead(ctx context.Context, d *schema.ResourceD
 	lbID := d.Get("lb_id").(string)
 	bpID := d.Get("balancing_pool_id").(string)
 
-	// The details endpoint, not the list one: every argument here is ForceNew, so a
-	// field the read cannot recover makes an import propose to tear the pool down.
+	// The details endpoint, not the list one: it reports every argument the pool
+	// can be read back into, so an import leaves little to rebuild.
 	details, _, err := client.LoadBalancer.GetLoadBalancerBalancingPoolDetails(ctx, lbID, bpID, nil)
 	if err != nil {
 		if dterr.IsNotFound(err) {
@@ -372,7 +376,7 @@ func resourceDtcloudLBBalancingPoolRead(ctx context.Context, d *schema.ResourceD
 	// only because the schema marks them Computed.
 	d.Set("connection_limit", details.ConnectionLimit)
 	// `null` when no CIDRs were given, which would become an empty list in state
-	// and, since allowed_cidrs is ForceNew, read as "rebuild the pool".
+	// and read as a change.
 	if len(details.AllowedCidrs) > 0 {
 		d.Set("allowed_cidrs", details.AllowedCidrs)
 	}
@@ -387,6 +391,7 @@ func resourceDtcloudLBBalancingPoolRead(ctx context.Context, d *schema.ResourceD
 func resourceDtcloudLBBalancingPoolDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	bpID := d.Get("balancing_pool_id").(string)
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
@@ -421,5 +426,181 @@ func resourceDtcloudLBBalancingPoolDelete(ctx context.Context, d *schema.Resourc
 	}
 
 	d.SetId("")
+	return nil
+}
+
+// resourceDtcloudLBBalancingPoolUpdate changes the listener, pool, health
+// monitor and members the balancing pool built, each through its own endpoint.
+func resourceDtcloudLBBalancingPoolUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+	client := meta.(*config.CombinedConfig).DTClient()
+	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
+	timeout := d.Timeout(schema.TimeoutUpdate)
+	poolID := d.Get("balancing_pool_id").(string)
+
+	if d.HasChanges("connection_limit", "allowed_cidrs", "insert_headers",
+		"timeout_client_data", "timeout_member_connect", "timeout_member_data") {
+		listenerID := d.Get("listener_id").(string)
+		opts := dtgo.UpdateLoadBalancerListenerParams{
+			AllowedCIDRs:  expandStringList(d.Get("allowed_cidrs").([]interface{})),
+			InsertHeaders: expandInsertHeaders(d.Get("insert_headers").([]interface{})),
+		}
+		if v, ok := d.GetOk("connection_limit"); ok {
+			opts.ConnectionLimit = intPtr(v.(int))
+		}
+		// Seconds, which is what the listener update endpoint takes too.
+		for key, dst := range map[string]**int{
+			"timeout_client_data":    &opts.TimeoutClientData,
+			"timeout_member_connect": &opts.TimeoutMemberConnect,
+			"timeout_member_data":    &opts.TimeoutMemberData,
+		} {
+			if v, ok := d.GetOk(key); ok {
+				*dst = intPtr(v.(int))
+			}
+		}
+		if err := mutateChild(ctx, client, lbID, timeout, func() error {
+			_, err := client.LoadBalancer.UpdateLoadBalancerListener(ctx, lbID, listenerID, opts, nil)
+			return err
+		}); err != nil {
+			return diag.Errorf("Error updating the listener of balancing pool %q: %s", poolID, err)
+		}
+	}
+
+	if d.HasChanges("lb_algorithm", "sticky_session") {
+		opts := dtgo.UpdateLoadBalancerPoolParams{
+			LBAlgorithm:   d.Get("lb_algorithm").(string),
+			StickySession: boolPtr(d.Get("sticky_session").(bool)),
+		}
+		if err := mutateChild(ctx, client, lbID, timeout, func() error {
+			_, err := client.LoadBalancer.UpdateLoadBalancerPool(ctx, lbID, poolID, opts, nil)
+			return err
+		}); err != nil {
+			return diag.Errorf("Error updating balancing pool %q: %s", poolID, err)
+		}
+	}
+
+	if d.HasChanges("interval", "timeout", "healthy_threshold", "unhealthy_threshold", "url_path") {
+		hmID := d.Get("health_monitor_id").(string)
+		opts := dtgo.UpdateLoadBalancerHealthMonitorParams{
+			Interval:           intPtr(d.Get("interval").(int)),
+			Timeout:            intPtr(d.Get("timeout").(int)),
+			HealthyThreshold:   intPtr(d.Get("healthy_threshold").(int)),
+			UnhealthyThreshold: intPtr(d.Get("unhealthy_threshold").(int)),
+		}
+		if v, ok := d.GetOk("url_path"); ok {
+			opts.URLPath = strPtr(v.(string))
+		}
+		if err := mutateChild(ctx, client, lbID, timeout, func() error {
+			_, err := client.LoadBalancer.UpdateLoadBalancerHealthMonitor(ctx, lbID, hmID, opts, nil)
+			return err
+		}); err != nil {
+			return diag.Errorf("Error updating the health monitor of balancing pool %q: %s", poolID, err)
+		}
+	}
+
+	if d.HasChange("member") {
+		oldRaw, newRaw := d.GetChange("member")
+		if err := updateBPMembers(ctx, client, lbID, poolID, oldRaw.([]interface{}), newRaw.([]interface{}), timeout); err != nil {
+			return diag.Errorf("Error updating the members of balancing pool %q: %s", poolID, err)
+		}
+	}
+
+	if err := waitForLBActive(ctx, client, lbID, timeout); err != nil {
+		return diag.Errorf("Error waiting for load balancer %q after updating balancing pool %q: %s", lbID, poolID, err)
+	}
+	return resourceDtcloudLBBalancingPoolRead(ctx, d, meta)
+}
+
+type bpMember struct {
+	address, serverID string
+	port              int
+}
+
+func bpMembers(raw []interface{}) map[bpMember]bool {
+	out := map[bpMember]bool{}
+	for _, item := range raw {
+		m, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		out[bpMember{address: m["address"].(string), serverID: m["compute_server_id"].(string), port: m["protocol_port"].(int)}] = true
+	}
+	return out
+}
+
+// updateBPMembers removes the members that left the configuration and adds the
+// new ones. The member list reports an address but no port, so a member to be
+// removed is found by its address; two on one address cannot be told apart, and
+// that is refused rather than guessed.
+func updateBPMembers(ctx context.Context, client *dtgo.Client, lbID, poolID string, oldRaw, newRaw []interface{}, timeout time.Duration) error {
+	before, after := bpMembers(oldRaw), bpMembers(newRaw)
+
+	for m := range before {
+		if after[m] {
+			continue
+		}
+		members, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
+		if err != nil {
+			return err
+		}
+		var matches []string
+		for _, pm := range members {
+			if pm.IPAddress == m.address {
+				matches = append(matches, pm.ID)
+			}
+		}
+		switch len(matches) {
+		case 0:
+			continue
+		case 1:
+		default:
+			return fmt.Errorf("cannot tell which member at %s to remove: the platform reports %d there and "+
+				"no ports; replace the balancing pool instead (terraform apply -replace)", m.address, len(matches))
+		}
+		memberID := matches[0]
+		if err := mutateChild(ctx, client, lbID, timeout, func() error {
+			_, err := client.LoadBalancer.DeleteLoadBalancerMember(ctx, lbID, poolID, memberID, nil)
+			return err
+		}); err != nil {
+			return fmt.Errorf("removing member %s: %w", m.address, err)
+		}
+		if err := waitForCondition(ctx, timeout, func() (bool, error) {
+			list, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
+			if err != nil {
+				return false, err
+			}
+			for _, pm := range list {
+				if pm.ID == memberID {
+					return false, nil
+				}
+			}
+			return true, nil
+		}); err != nil {
+			return fmt.Errorf("waiting for member %s to go: %w", m.address, err)
+		}
+	}
+
+	for m := range after {
+		if before[m] {
+			continue
+		}
+		existing, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
+		if err != nil {
+			return err
+		}
+		opts := dtgo.CreateLoadBalancerMemberParams{Address: m.address, ComputeServerID: m.serverID, ProtocolPort: intPtr(m.port)}
+		if err := mutateChild(ctx, client, lbID, timeout, func() error {
+			_, err := client.LoadBalancer.CreateLoadBalancerMember(ctx, lbID, poolID, opts, nil)
+			return err
+		}); err != nil {
+			return fmt.Errorf("adding member %s: %w", m.address, err)
+		}
+		if err := waitForCondition(ctx, timeout, func() (bool, error) {
+			list, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
+			return len(list) > len(existing), err
+		}); err != nil {
+			return fmt.Errorf("waiting for member %s to appear: %w", m.address, err)
+		}
+	}
 	return nil
 }

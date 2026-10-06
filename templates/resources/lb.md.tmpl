@@ -35,6 +35,16 @@ plan-time error.
 
 * **Only `name`, `description` and `enabled` change in place.** The VIP placement and the flavor are
   fixed at creation; changing either rebuilds the load balancer and everything hanging off it.
+* **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id`
+  allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on
+  the platform, so the provider releases it too -- it counts against the public IP quota. The
+  address of an existing, unassigned elastic IP attaches that one instead, and it outlives the load
+  balancer. Either way `floating_ip` then holds the address. The provider checks the address before
+  creating anything, because the API only finds out it is missing after the load balancer exists.
+  The VIP's network needs a router to the public network, as for any floating IP.
+* **Moving a public address later.** `floating_ip` is fixed at creation. To attach, swap or remove
+  one on an existing load balancer, use `dtcloud_elastic_ip` with
+  `port_id = dtcloud_lb.<name>.vip_port_id` instead.
 * **High availability is a property of the flavor.** There is no separate switch: each size is
   offered twice, once with `ha = false` and once with `ha = true`, and they are different flavors
   with different ids. Pick the HA one from `dtcloud_lb_flavors`.
@@ -50,7 +60,7 @@ plan-time error.
 
 ## Timeouts
 
-`create` defaults to 30 minutes, `update` and `delete` to 15. Creating, updating and deleting are all
+`create` defaults to 30 minutes, `update` to 15 and `delete` to 20. Creating, updating and deleting are all
 asynchronous: the API answers at once and the provider polls until the load balancer settles.
 
 ## Import
@@ -60,4 +70,5 @@ asynchronous: the API answers at once and the provider polls until the load bala
 `enabled` is not reported back, so an imported load balancer shows one in-place update that sets it
 to whatever the configuration says, and is quiet from then on. The VIP anchor is recovered as the
 network the address ended up on; if you anchored to a subnet or a port, say so in the configuration
-after importing.
+after importing. A floating IP found on an imported load balancer counts as not allocated for it, so
+destroying the load balancer leaves the address in place.

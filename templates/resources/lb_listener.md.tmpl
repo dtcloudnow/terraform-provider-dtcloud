@@ -28,8 +28,9 @@ description: |-
 * **`protocol` and `protocol_port` are fixed at creation.** Everything else changes in place. The
   create call accepts only the protocol, the port, a name and a description, so the provider applies
   the rest in a second call right after.
-* **The three timeouts are milliseconds here.** `dtcloud_lb_balancing_pool` takes the same three in
-  seconds. The asymmetry is the API's: that endpoint converts, this one does not.
+* **The three timeouts are milliseconds here, in whole seconds.** `dtcloud_lb_balancing_pool` takes
+  the same three in seconds. The endpoint that sets them takes seconds, so a value that is not a
+  multiple of 1000 is refused during plan rather than rounded away.
 * **Left unset, the platform fills the timeouts and the connection limit in** and reports what it
   chose. They are Computed for that reason, so an omitted value does not read as a difference.
 * **`allowed_cidrs` is answered as `null` when empty.** Only a non-empty list is written to state, so

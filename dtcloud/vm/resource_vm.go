@@ -55,17 +55,15 @@ func ResourceDtcloudVM() *schema.Resource {
 		// key_name, user_data or script: the only ways credentials or a provisioning
 		// payload reach the guest.
 		"key_name": {
-			Type:         schema.TypeString,
-			Optional:     true,
-			ForceNew:     true,
-			AtLeastOneOf: []string{"key_name", "user_data", "script"},
-			Description:  "Name of an existing SSH key to inject, e.g. a dtcloud_ssh_key resource's name.",
+			Type:        schema.TypeString,
+			Optional:    true,
+			ForceNew:    true,
+			Description: "Name of an existing SSH key to inject, e.g. a dtcloud_ssh_key resource's name.",
 		},
 		"user_data": {
-			Type:         schema.TypeString,
-			Optional:     true,
-			ForceNew:     true,
-			AtLeastOneOf: []string{"key_name", "user_data", "script"},
+			Type:     schema.TypeString,
+			Optional: true,
+			ForceNew: true,
 			Description: "Cloud-init user data, written as it should reach the guest. The API only " +
 				"accepts it base64-encoded and the provider encodes it, so passing base64encode() " +
 				"output here would encode it twice and the guest would receive the encoded text.",
@@ -207,11 +205,15 @@ func ResourceDtcloudVM() *schema.Resource {
 						Description: "ID of the source image, volume or backup. Omitted for blank devices.",
 					},
 					// Not ForceNew either: the storage policy changes in place.
+					// Not sent for a volume source: that disk already has a type, and the
+					// platform refuses one in the request. Required otherwise, in CustomizeDiff.
 					"volume_type": {
 						Type:         schema.TypeString,
-						Required:     true,
+						Optional:     true,
+						Computed:     true,
 						ValidateFunc: validation.NoZeroValues,
-						Description:  "Storage policy / volume type the disk is created on. Can be changed in place.",
+						Description: "Storage policy / volume type the disk is created on. Required unless source_type is " +
+							"`volume`, where the existing volume keeps its own. Can be changed in place.",
 					},
 				},
 			},
@@ -290,6 +292,14 @@ func ResourceDtcloudVM() *schema.Resource {
 			}
 			if d.Id() == "" && len(d.Get("block_device").([]interface{})) == 0 {
 				return fmt.Errorf("at least one block_device is required: an instance needs a disk to boot from")
+			}
+			if d.Id() == "" {
+				if err := checkVolumeTypeGiven(d.GetRawConfig()); err != nil {
+					return err
+				}
+				if err := checkCredentialsGiven(d.GetRawConfig()); err != nil {
+					return err
+				}
 			}
 			// Read from the raw configuration: d.Get cannot tell "unset" from "false".
 			if err := checkPortSecurityConflict(d.GetRawConfig()); err != nil {
@@ -419,6 +429,11 @@ func resourceDtcloudVMCreate(ctx context.Context, d *schema.ResourceData, meta i
 		Networks:           expandNetworks(d.Get("network").([]interface{}), portSecurityOverrides(d)),
 		BlockDeviceMapping: expandBlockDevices(d.Get("block_device").([]interface{})),
 		Script:             expandScript(d.Get("script").([]interface{})),
+	}
+	// Tells the API the boot disk is an existing volume, which it then marks
+	// bootable — the same field the console sends.
+	if bootsFromVolume(d.Get("block_device").([]interface{})) {
+		opts.Type = "volume"
 	}
 	if v, ok := d.GetOk("is_gpu_image"); ok {
 		gpu := v.(bool)
@@ -900,6 +915,9 @@ func networkBlockUnchanged(oldRaw interface{}, next map[string]interface{}) bool
 func resourceDtcloudVMDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 
+	if err := waitForVMDeletable(ctx, client, d.Id(), d.Timeout(schema.TimeoutDelete)); err != nil {
+		return diag.Errorf("Error deleting VM %q: %s", d.Id(), err)
+	}
 	if _, err := client.VirtualMachine.DeleteVm(ctx, d.Id(), nil); err != nil {
 		if !dterr.IsNotFound(err) {
 			return diag.Errorf("Error deleting VM %q: %s", d.Id(), err)
@@ -1019,6 +1037,10 @@ func expandBlockDevices(raw []interface{}) []dtgo.BlockDevice {
 	devices := make([]dtgo.BlockDevice, 0, len(raw))
 	for _, item := range raw {
 		m := item.(map[string]interface{})
+		volumeType := m["volume_type"].(string)
+		if m["source_type"] == "volume" {
+			volumeType = ""
+		}
 		devices = append(devices, dtgo.BlockDevice{
 			BootIndex:           m["boot_index"].(int),
 			UUID:                m["uuid"].(string),
@@ -1027,7 +1049,7 @@ func expandBlockDevices(raw []interface{}) []dtgo.BlockDevice {
 			DeviceType:          m["device_type"].(string),
 			DestinationType:     m["destination_type"].(string),
 			DeleteOnTermination: m["delete_on_termination"].(bool),
-			VolumeType:          m["volume_type"].(string),
+			VolumeType:          volumeType,
 		})
 	}
 	return devices
@@ -1067,4 +1089,70 @@ func expandStringList(raw []interface{}) []string {
 		out = append(out, fmt.Sprint(item))
 	}
 	return out
+}
+
+func bootsFromVolume(devices []interface{}) bool {
+	for _, raw := range devices {
+		m, ok := raw.(map[string]interface{})
+		if ok && m["boot_index"] == 0 && m["source_type"] == "volume" {
+			return true
+		}
+	}
+	return false
+}
+
+// checkVolumeTypeGiven reads the raw configuration: volume_type is Computed, so
+// d.Get cannot tell a block that left it out from one whose value is unknown.
+func checkVolumeTypeGiven(raw cty.Value) error {
+	if raw.IsNull() || !raw.IsKnown() {
+		return nil
+	}
+	devices := raw.GetAttr("block_device")
+	if devices.IsNull() || !devices.IsKnown() {
+		return nil
+	}
+	i := -1
+	for it := devices.ElementIterator(); it.Next(); {
+		i++
+		_, block := it.Element()
+		if block.IsNull() || !block.IsKnown() {
+			continue
+		}
+		source := block.GetAttr("source_type")
+		if !source.IsKnown() || (!source.IsNull() && source.AsString() == "volume") {
+			continue
+		}
+		if block.GetAttr("volume_type").IsNull() {
+			return fmt.Errorf("block_device[%d]: volume_type is required unless source_type is \"volume\"", i)
+		}
+	}
+	return nil
+}
+
+// checkCredentialsGiven asks for key_name, user_data or script — the only ways
+// credentials reach the guest. An install from an ISO is the exception: the
+// installer runs on the console and none of the three reaches it.
+func checkCredentialsGiven(raw cty.Value) error {
+	if raw.IsNull() || !raw.IsKnown() {
+		return nil
+	}
+	for _, name := range []string{"key_name", "user_data", "script"} {
+		if v := raw.GetAttr(name); !v.IsNull() && (!v.IsKnown() || !v.Type().IsListType() || v.LengthInt() > 0) {
+			return nil
+		}
+	}
+	devices := raw.GetAttr("block_device")
+	if !devices.IsNull() && devices.IsKnown() {
+		for it := devices.ElementIterator(); it.Next(); {
+			_, block := it.Element()
+			if block.IsNull() || !block.IsKnown() {
+				continue
+			}
+			if t := block.GetAttr("device_type"); !t.IsKnown() || (!t.IsNull() && t.AsString() == "cdrom") {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("one of key_name, user_data or script is required: without one no credentials reach the guest. " +
+		"Only an install from an ISO (a block_device with device_type = \"cdrom\") may leave all three out")
 }

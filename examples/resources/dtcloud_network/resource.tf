@@ -9,6 +9,15 @@ resource "dtcloud_network" "app" {
   dns_nameservers = ["8.8.8.8", "8.8.4.4"]
 }
 
+# A network nothing is routed to: no gateway, so machines on it get no default
+# route. Leaving gateway_ip out would let the platform pick one instead.
+resource "dtcloud_network" "isolated" {
+  name         = "backend-only"
+  ipam_enabled = true
+  cidr         = "10.30.0.0/24"
+  no_gateway   = true
+}
+
 # With IPAM off there is no subnet, and addresses are managed outside Terraform.
 resource "dtcloud_network" "flat" {
   name         = "flat-net"

@@ -51,18 +51,6 @@
   tr: |-
     Dinleyicinin adı.
 - en: |-
-    Client inactivity timeout in milliseconds.
-  tr: |-
-    İstemci hareketsizlik zaman aşımı, milisaniye.
-- en: |-
-    Member connect timeout in milliseconds.
-  tr: |-
-    Üyeye bağlanma zaman aşımı, milisaniye.
-- en: |-
-    Member inactivity timeout in milliseconds.
-  tr: |-
-    Üye hareketsizlik zaman aşımı, milisaniye.
-- en: |-
     Creation timestamp as reported by the API.
   tr: |-
     API'nin bildirdiği oluşturulma zamanı.
@@ -87,10 +75,6 @@
   tr: |-
     **`protocol` ve `protocol_port` oluşturma anında sabitlenir.** Geri kalan her şey yerinde değişir. Oluşturma çağrısı yalnızca protokolü, portu, bir adı ve bir açıklamayı kabul eder; sağlayıcı geri kalanını hemen ardından ikinci bir çağrıyla uygular.
 - en: |-
-    **The three timeouts are milliseconds here.** `dtcloud_lb_balancing_pool` takes the same three in seconds. The asymmetry is the API's: that endpoint converts, this one does not.
-  tr: |-
-    **Üç zaman aşımı burada milisaniyedir.** `dtcloud_lb_balancing_pool` aynı üçünü saniye olarak alır. Bu asimetri API'ye aittir: o uç nokta çevirir, bu çevirmez.
-- en: |-
     **Left unset, the platform fills the timeouts and the connection limit in** and reports what it chose. They are Computed for that reason, so an omitted value does not read as a difference.
   tr: |-
     **Verilmediğinde zaman aşımlarını ve bağlantı sınırını platform doldurur** ve seçtiğini bildirir. Computed olmalarının nedeni budur; böylece verilmemiş bir değer fark olarak okunmaz.
@@ -106,3 +90,19 @@
     The id carries the load balancer, because every listener call is scoped to it and the listener id alone cannot address one.
   tr: |-
     Kimlik yük dengeleyiciyi de taşır; çünkü her dinleyici çağrısı ona göre kapsanır ve tek başına dinleyici kimliği bir dinleyiciyi adresleyemez.
+- en: |-
+    Client inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).
+  tr: |-
+    İstemci hareketsizlik zaman aşımı; milisaniye cinsinden, tam saniye olarak (1000'in katı).
+- en: |-
+    Member connect timeout in milliseconds, in whole seconds (a multiple of 1000).
+  tr: |-
+    Üyeye bağlanma zaman aşımı; milisaniye cinsinden, tam saniye olarak (1000'in katı).
+- en: |-
+    Member inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).
+  tr: |-
+    Üye hareketsizlik zaman aşımı; milisaniye cinsinden, tam saniye olarak (1000'in katı).
+- en: |-
+    **The three timeouts are milliseconds here, in whole seconds.** `dtcloud_lb_balancing_pool` takes the same three in seconds. The endpoint that sets them takes seconds, so a value that is not a multiple of 1000 is refused during plan rather than rounded away.
+  tr: |-
+    **Buradaki üç zaman aşımı milisaniyedir ve tam saniye olmalıdır.** `dtcloud_lb_balancing_pool` aynı üçünü saniye olarak alır. Bunları ayarlayan uç nokta saniye aldığı için 1000'in katı olmayan bir değer yuvarlanıp kaybolmak yerine plan sırasında reddedilir.

@@ -103,10 +103,6 @@
   tr: |-
     GB cinsinden boyut (1-8192). Yerinde artırılabilir; azaltma desteklenmez.
 - en: |-
-    Storage policy / volume type the disk is created on. Can be changed in place.
-  tr: |-
-    Diskin oluşturulduğu depolama politikası / disk tipi. Yerinde değiştirilebilir.
-- en: |-
     ID of the source image, volume or backup. Omitted for blank devices.
   tr: |-
     Kaynak imajın, diskin ya da yedeğin kimliği. Boş cihazlar için verilmez.
@@ -242,3 +238,19 @@
     **Import a machine before attaching extra interfaces to it.** An import has no blocks to match against, so every interface the machine has becomes a `network` block. If some of them belong to `dtcloud_vm_network_interface` resources, the configuration declares fewer blocks than were imported, and the first plan proposes to replace the machine.
   tr: |-
     **Bir makineye ek arayüz bağlamadan önce onu içe aktarın.** İçe aktarmanın eşleştireceği bloklar yoktur, bu yüzden makinenin sahip olduğu her arayüz bir `network` bloğu olur. Bunlardan bazıları `dtcloud_vm_network_interface` kaynaklarına aitse yapılandırma içe aktarılandan daha az blok tanımlar ve ilk plan makineyi yeniden oluşturmayı önerir.
+- en: |-
+    Storage policy / volume type the disk is created on. Required unless source_type is `volume`, where the existing volume keeps its own. Can be changed in place.
+  tr: |-
+    Diskin oluşturulduğu depolama politikası / volume tipi. source_type `volume` değilse zorunludur; `volume` ise mevcut volume kendi tipini korur. Yerinde değiştirilebilir.
+- en: |-
+    **Booting from an existing volume.** With `source_type = "volume"`, `uuid` is the volume and `volume_type` is left out: the volume already has one, and the platform refuses it in the request. Set `delete_on_termination = false` to keep the volume when the machine goes.
+  tr: |-
+    **Var olan bir volume'dan boot.** `source_type = "volume"` olduğunda `uuid` volume'dur ve `volume_type` yazılmaz: volume'un zaten bir tipi vardır ve platform istekte bunu reddeder. Makine silindiğinde volume'u korumak için `delete_on_termination = false` verin.
+- en: |-
+    **Credentials.** One of `key_name`, `user_data` or `script` is required, since nothing else puts a way in onto the guest. An install from an ISO — a `block_device` with `device_type = "cdrom"` — is the exception: the installer runs on the console.
+  tr: |-
+    **Kimlik bilgileri.** `key_name`, `user_data` ya da `script`'ten biri zorunludur; misafire giriş yolu koyan başka bir şey yoktur. ISO'dan kurulum — `device_type = "cdrom"` olan bir `block_device` — istisnadır: kurulum konsolda çalışır.
+- en: |-
+    **A delete waits for the machine to settle.** A machine in the middle of a build, a reboot, a migration or a resize waiting for confirmation is not deleted until that is over; the platform treats a delete that lands mid-transition as something else.
+  tr: |-
+    **Silme, makinenin durulmasını bekler.** Kurulum, yeniden başlatma, taşıma ya da onay bekleyen bir resize ortasındaki makine, bu iş bitene kadar silinmez; platform bir geçişin ortasına düşen silme isteğini başka bir şey olarak ele alır.

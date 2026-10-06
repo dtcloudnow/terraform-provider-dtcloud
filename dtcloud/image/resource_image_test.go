@@ -401,3 +401,54 @@ data "dtcloud_image_versions" "ubuntu" {
 		},
 	})
 }
+
+// TestAccDtcloudImage_fromSnapshot builds an image from a snapshot. The platform
+// picks the format and makes it private; the configured visibility and
+// os_distro are applied after it appears.
+func TestAccDtcloudImage_fromSnapshot(t *testing.T) {
+	api := newFakeImageAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	image := func(extra string) string {
+		return acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_image" "test" {
+  name               = "tf-acc-from-snapshot"
+  source_snapshot_id = %q
+  os_distro          = "ubuntu22.04"
+  %s
+}
+`, fakeSnapshotID, extra)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      image(`disk_format = "qcow2"`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`disk_format cannot be set with source_snapshot_id`),
+			},
+			{
+				Config: image(""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_image.test", "visibility", "shared"),
+					resource.TestCheckResourceAttr("dtcloud_image.test", "os_distro", "ubuntu22.04"),
+					resource.TestCheckResourceAttr("dtcloud_image.test", "status", "active"),
+					func(*terraform.State) error {
+						api.mu.Lock()
+						defer api.mu.Unlock()
+						if api.snapshotBuilds != 1 || api.captures != 0 {
+							return fmt.Errorf("snapshot builds = %d, volume captures = %d; want 1 and 0", api.snapshotBuilds, api.captures)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config:   image(""),
+				PlanOnly: true,
+			},
+		},
+	})
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/config"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
@@ -111,6 +112,17 @@ func splitID(id string, want int, shape string) ([]string, error) {
 // Create, update and delete are all asynchronous, and anything that is not the
 // target counts as pending, so an unlisted transitional status cannot fail it.
 func waitForLBActive(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	return waitForLB(ctx, client, lbID, timeout, false)
+}
+
+// waitForLBSettled is waitForLBActive for a delete. A transition is still
+// waited out, never interrupted; but Error is final — the platform leaves a
+// load balancer there for good, and deleting it is the only way out.
+func waitForLBSettled(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	return waitForLB(ctx, client, lbID, timeout, true)
+}
+
+func waitForLB(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, errorSettles bool) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"pending"},
 		Target:  []string{"target"},
@@ -122,7 +134,7 @@ func waitForLBActive(ctx context.Context, client *dtgo.Client, lbID string, time
 				}
 				return nil, "", err
 			}
-			if details.Status == statusError {
+			if details.Status == statusError && !errorSettles {
 				return details, "", fmt.Errorf("load balancer %s entered %s state", lbID, statusError)
 			}
 			if settled(details.Status) {
@@ -359,7 +371,12 @@ func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout 
 	if err := waitForLBActive(ctx, client, lbID, timeout); err != nil {
 		return err
 	}
+	return retryBusy(ctx, timeout, do)
+}
 
+// retryBusy repeats do while the platform answers that the load balancer is
+// busy with another change.
+func retryBusy(ctx context.Context, timeout time.Duration, do func() error) error {
 	var lastBusy error
 	err := waitForCondition(ctx, timeout, func() (bool, error) {
 		if err := do(); err != nil {
@@ -375,4 +392,15 @@ func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout 
 		return fmt.Errorf("%w (the load balancer stayed busy: %s)", err, lastBusy)
 	}
 	return err
+}
+
+// lockLB serialises creates and deletes among one load balancer's children and
+// returns the unlock. A child learns its id by looking for what appeared in a
+// list after its create, so two creates in flight on one load balancer would
+// adopt each other's; and the platform fails outright when two balancing pools
+// on one load balancer are deleted at once.
+func lockLB(meta interface{}, lbID string) func() {
+	conf := meta.(*config.CombinedConfig)
+	conf.Lock(lbID)
+	return func() { conf.Unlock(lbID) }
 }
