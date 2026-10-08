@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // lbConfig builds the whole tree in one config, which also proves the
@@ -67,9 +67,51 @@ data "dtcloud_lb_vms" "candidates" {
 `, lbName, algorithm, interval)
 }
 
-// TestAccDtcloudLB_lifecycle drives the full tree: create → read → re-plan →
+// TestOfflineDtcloudLB_lifecycle drives the full tree: create → read → re-plan →
 // in-place changes on the pool and the health monitor → import → destroy.
-func TestAccDtcloudLB_lifecycle(t *testing.T) {
+// TestOfflineDtcloudLB_destroyAfterDeletedOutside covers a destroy that works
+// from state recorded before the load balancer was deleted outside Terraform,
+// as `terraform destroy -refresh=false` does. Every delete first waits for the
+// load balancer to settle; with it gone, that wait has to end in "already
+// deleted", for its listener as much as for the load balancer itself.
+func TestOfflineDtcloudLB_destroyAfterDeletedOutside(t *testing.T) {
+	api := newFakeLBAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_lb" "test" {
+  name           = "tf-acc-lb-gone"
+  flavor_id      = "lb-flavor"
+  vip_network_id = "net-1"
+}
+
+resource "dtcloud_lb_listener" "test" {
+  lb_id         = dtcloud_lb.test.id
+  protocol      = "HTTP"
+  protocol_port = 80
+}
+`,
+				Check: func(*terraform.State) error {
+					// Delete behind Terraform's back, children and all.
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					for _, lb := range api.lbs {
+						lb.deleted = true
+					}
+					return nil
+				},
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+func TestOfflineDtcloudLB_lifecycle(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -199,9 +241,9 @@ func TestAccDtcloudLB_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudLB_requiresOneVipAnchor pins the ExactlyOneOf rule, so this is a
+// TestOfflineDtcloudLB_requiresOneVipAnchor pins the ExactlyOneOf rule, so this is a
 // plan-time error rather than a 400 from the server.
-func TestAccDtcloudLB_requiresOneVipAnchor(t *testing.T) {
+func TestOfflineDtcloudLB_requiresOneVipAnchor(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -224,8 +266,8 @@ resource "dtcloud_lb" "bad" {
 	})
 }
 
-// TestAccDtcloudLBBalancingPool covers the composite shortcut resource.
-func TestAccDtcloudLBBalancingPool(t *testing.T) {
+// TestOfflineDtcloudLBBalancingPool covers the composite shortcut resource.
+func TestOfflineDtcloudLBBalancingPool(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -304,12 +346,12 @@ resource "dtcloud_lb_balancing_pool" "test" {
 	})
 }
 
-// TestAccDtcloudLB_concurrentChildrenGetTheirOwnIDs creates several children of
+// TestOfflineDtcloudLB_concurrentChildrenGetTheirOwnIDs creates several children of
 // one load balancer in a single apply. Each child learns its id from what
 // appeared in a list after its create; without the per-load-balancer lock two
 // of them in flight adopt the same id. Found live: four balancing pools
 // created together all claimed one.
-func TestAccDtcloudLB_concurrentChildrenGetTheirOwnIDs(t *testing.T) {
+func TestOfflineDtcloudLB_concurrentChildrenGetTheirOwnIDs(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -429,10 +471,10 @@ resource "dtcloud_lb_balancing_pool" "test" {
 	})
 }
 
-// TestAccDtcloudLB_deletedFromErrorState destroys a load balancer the platform
+// TestOfflineDtcloudLB_deletedFromErrorState destroys a load balancer the platform
 // has put in Error. Waiting for it to become Active would wait forever, and the
 // delete was never sent; Error is final, and deleting is the only way out.
-func TestAccDtcloudLB_deletedFromErrorState(t *testing.T) {
+func TestOfflineDtcloudLB_deletedFromErrorState(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -475,10 +517,10 @@ resource "dtcloud_lb" "test" {
 	})
 }
 
-// TestAccDtcloudLBBalancingPool_changedInPlace changes nearly everything a
+// TestOfflineDtcloudLBBalancingPool_changedInPlace changes nearly everything a
 // balancing pool carries without rebuilding it: each part it built is changed
 // through its own endpoint, the way the console does it.
-func TestAccDtcloudLBBalancingPool_changedInPlace(t *testing.T) {
+func TestOfflineDtcloudLBBalancingPool_changedInPlace(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -596,11 +638,11 @@ resource "dtcloud_lb_balancing_pool" "test" {
 	})
 }
 
-// TestAccDtcloudLBListener_timeoutsInMilliseconds pins the listener timeouts to
+// TestOfflineDtcloudLBListener_timeoutsInMilliseconds pins the listener timeouts to
 // the unit the schema promises. Found live: the update endpoint takes seconds
 // and multiplies them itself, so milliseconds sent as they were landed a
 // thousand times too long — 30 seconds became over eight hours.
-func TestAccDtcloudLBListener_timeoutsInMilliseconds(t *testing.T) {
+func TestOfflineDtcloudLBListener_timeoutsInMilliseconds(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -665,11 +707,11 @@ resource "dtcloud_lb" "test" {
 `, floatingIP, externalNetwork)
 }
 
-// TestAccDtcloudLB_newFloatingIP asks for an address with "NEW". It has to reach
+// TestOfflineDtcloudLB_newFloatingIP asks for an address with "NEW". It has to reach
 // the API under the key the API reads, come back as the address without the
 // plan wanting a rebuild, and be released with the load balancer: the platform
 // only detaches it.
-func TestAccDtcloudLB_newFloatingIP(t *testing.T) {
+func TestOfflineDtcloudLB_newFloatingIP(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -702,9 +744,9 @@ func TestAccDtcloudLB_newFloatingIP(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudLB_existingFloatingIP attaches an elastic IP by address. It is
+// TestOfflineDtcloudLB_existingFloatingIP attaches an elastic IP by address. It is
 // not the load balancer's to release.
-func TestAccDtcloudLB_existingFloatingIP(t *testing.T) {
+func TestOfflineDtcloudLB_existingFloatingIP(t *testing.T) {
 	api := newFakeLBAPI()
 	api.fips = []*fakeFIP{{ID: "fip-keep", Address: "198.51.100.7"}}
 	server := httptest.NewServer(api)
@@ -732,9 +774,9 @@ func TestAccDtcloudLB_existingFloatingIP(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudLB_floatingIPMistakesStopBeforeCreate covers the two values the
+// TestOfflineDtcloudLB_floatingIPMistakesStopBeforeCreate covers the two values the
 // API accepts and then fails on after creating the load balancer.
-func TestAccDtcloudLB_floatingIPMistakesStopBeforeCreate(t *testing.T) {
+func TestOfflineDtcloudLB_floatingIPMistakesStopBeforeCreate(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

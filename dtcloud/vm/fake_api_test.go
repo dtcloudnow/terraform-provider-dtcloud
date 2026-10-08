@@ -836,7 +836,7 @@ data "dtcloud_vm_history_entry" "first" {
 `, endpoint, name, flavor, state, fakeVMKeyName)
 }
 
-// TestAccDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
+// TestOfflineDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
 // read → re-plan → in-place rename → ForceNew on flavor → import → destroy.
 
 func testVMAttachmentConfig(endpoint, extra string) string {
@@ -873,7 +873,7 @@ resource "dtcloud_vm" "host" {
 `, endpoint, extra)
 }
 
-// TestAccDtcloudVMVolumeAttachment covers attach → read → import → detach, and
+// TestOfflineDtcloudVMVolumeAttachment covers attach → read → import → detach, and
 // checks the attachment shows up on the VM's own volume list.
 
 // derefStrings unwraps the pointer-to-slice the create body uses to tell

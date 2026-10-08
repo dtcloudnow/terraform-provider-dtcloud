@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func networkConfig(endpoint, name, gateway string, dhcp bool, dns string) string {
@@ -37,9 +37,9 @@ data "dtcloud_networks" "all" {
 `, name, gateway, dhcp, dns)
 }
 
-// TestAccDtcloudNetwork_lifecycle drives create → read → re-plan → in-place
+// TestOfflineDtcloudNetwork_lifecycle drives create → read → re-plan → in-place
 // rename and subnet edit → import → destroy.
-func TestAccDtcloudNetwork_lifecycle(t *testing.T) {
+func TestOfflineDtcloudNetwork_lifecycle(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -123,9 +123,9 @@ func TestAccDtcloudNetwork_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudNetwork_withoutIPAM covers the other half of the resource: no
+// TestOfflineDtcloudNetwork_withoutIPAM covers the other half of the resource: no
 // subnet, and a create response shaped completely differently.
-func TestAccDtcloudNetwork_withoutIPAM(t *testing.T) {
+func TestOfflineDtcloudNetwork_withoutIPAM(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -169,9 +169,9 @@ resource "dtcloud_network" "plain" {
 	})
 }
 
-// TestAccDtcloudNetwork_ipamRules pins the two rules CustomizeDiff enforces.
+// TestOfflineDtcloudNetwork_ipamRules pins the two rules CustomizeDiff enforces.
 // Both would otherwise be a 500 from the API after the plan looked fine.
-func TestAccDtcloudNetwork_ipamRules(t *testing.T) {
+func TestOfflineDtcloudNetwork_ipamRules(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -231,10 +231,10 @@ resource "dtcloud_network" "test" {
 `, noGateway)
 }
 
-// TestAccDtcloudNetwork_gatewayRemoved creates a network without a gateway,
+// TestOfflineDtcloudNetwork_gatewayRemoved creates a network without a gateway,
 // gives it one back and takes it away again. Leaving gateway_ip out means "let
 // the platform pick", so removing it takes no_gateway, sent as a null gateway.
-func TestAccDtcloudNetwork_gatewayRemoved(t *testing.T) {
+func TestOfflineDtcloudNetwork_gatewayRemoved(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -297,9 +297,9 @@ resource "dtcloud_network" "test" {
 `, pools)
 }
 
-// TestAccDtcloudNetwork_allocationPoolsEmptied writes `allocation_pools = []`,
+// TestOfflineDtcloudNetwork_allocationPoolsEmptied writes `allocation_pools = []`,
 // which an Optional+Computed list would otherwise read as "keep the platform's".
-func TestAccDtcloudNetwork_allocationPoolsEmptied(t *testing.T) {
+func TestOfflineDtcloudNetwork_allocationPoolsEmptied(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -335,9 +335,9 @@ func TestAccDtcloudNetwork_allocationPoolsEmptied(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudNetwork_createdWithoutPools gets there in one apply: the create
+// TestOfflineDtcloudNetwork_createdWithoutPools gets there in one apply: the create
 // route fills in a default pool, so the provider empties it straight after.
-func TestAccDtcloudNetwork_createdWithoutPools(t *testing.T) {
+func TestOfflineDtcloudNetwork_createdWithoutPools(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

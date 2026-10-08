@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func staticRouteConfig(endpoint, destination, nextHop string) string {
@@ -43,10 +43,10 @@ func checkRoutesGone(api *fakeRouterAPI) func(*terraform.State) error {
 	}
 }
 
-// TestAccDtcloudRouterStaticRoute_lifecycle drives add → read → re-plan →
+// TestOfflineDtcloudRouterStaticRoute_lifecycle drives add → read → re-plan →
 // import → remove. The data source reads the endpoint that renames both fields,
 // so this also checks they come back under one set of names.
-func TestAccDtcloudRouterStaticRoute_lifecycle(t *testing.T) {
+func TestOfflineDtcloudRouterStaticRoute_lifecycle(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -78,11 +78,11 @@ func TestAccDtcloudRouterStaticRoute_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed pins that
+// TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed pins that
 // create waits for the route to appear rather than trusting the
 // acknowledgement. On an API that can say yes and mean no, reading the value
 // back is the only honest confirmation.
-func TestAccDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed(t *testing.T) {
+func TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -110,11 +110,11 @@ func TestAccDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed(t *testing
 	})
 }
 
-// TestAccDtcloudRouterStaticRoute_concurrentRoutesAllSurvive pins that the
+// TestOfflineDtcloudRouterStaticRoute_concurrentRoutesAllSurvive pins that the
 // routes of one router are applied one at a time. A route is added by rewriting
 // the whole list, so three applied at once would lose two of them. The provider
 // serialises them on the router id; without that, this test loses routes.
-func TestAccDtcloudRouterStaticRoute_concurrentRoutesAllSurvive(t *testing.T) {
+func TestOfflineDtcloudRouterStaticRoute_concurrentRoutesAllSurvive(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -162,10 +162,10 @@ resource "dtcloud_router_static_route" "c" {
 	})
 }
 
-// TestAccDtcloudRouterStaticRoute_rejectsMalformedEnds checks the two opposite
+// TestOfflineDtcloudRouterStaticRoute_rejectsMalformedEnds checks the two opposite
 // rules — a destination needs a prefix length, a next hop must not have one —
 // are plan errors rather than requests rejected mid-apply.
-func TestAccDtcloudRouterStaticRoute_rejectsMalformedEnds(t *testing.T) {
+func TestOfflineDtcloudRouterStaticRoute_rejectsMalformedEnds(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -187,10 +187,10 @@ func TestAccDtcloudRouterStaticRoute_rejectsMalformedEnds(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterStaticRoute_changedInPlace moves a route to a new next
+// TestOfflineDtcloudRouterStaticRoute_changedInPlace moves a route to a new next
 // hop, then to a new destination. Each is one update request — no remove and
 // add with a moment between them where the route is missing.
-func TestAccDtcloudRouterStaticRoute_changedInPlace(t *testing.T) {
+func TestOfflineDtcloudRouterStaticRoute_changedInPlace(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

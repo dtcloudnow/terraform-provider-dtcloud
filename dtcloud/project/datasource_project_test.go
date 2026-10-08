@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 // fakeProjectAPI stands in for the /openstack/projects routes.
@@ -54,7 +54,7 @@ func fakeProjectAPI(t *testing.T) http.Handler {
 	})
 }
 
-func TestAccDtcloudProjects(t *testing.T) {
+func TestOfflineDtcloudProjects(t *testing.T) {
 	server := httptest.NewServer(fakeProjectAPI(t))
 	defer server.Close()
 

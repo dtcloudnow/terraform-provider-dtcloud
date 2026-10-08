@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // interfaceConfig attaches one network to a router. With an address the attach
@@ -49,10 +49,42 @@ func checkInterfacesDetached(api *fakeRouterAPI) func(*terraform.State) error {
 	}
 }
 
-// TestAccDtcloudRouterInterface_lifecycle drives attach → read → re-plan →
+// TestOfflineDtcloudRouterInterface_destroyAfterDetachedOutside covers a destroy
+// that works from state recorded before the interface was detached outside
+// Terraform, as `terraform destroy -refresh=false` does. The platform answers
+// that detach with RouterInterfaceNotFound, which has to count as done rather
+// than fail the destroy and leave the router behind.
+func TestOfflineDtcloudRouterInterface_destroyAfterDetachedOutside(t *testing.T) {
+	api := newFakeRouterAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      checkInterfacesDetached(api),
+		Steps: []resource.TestStep{
+			{
+				Config: interfaceConfig(server.URL, "net-private", ""),
+				Check: func(*terraform.State) error {
+					// Detach behind Terraform's back.
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					for _, rt := range api.routers {
+						rt.Interfaces = []*fakeInterface{}
+						rt.pendingIfaces = nil
+					}
+					return nil
+				},
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudRouterInterface_lifecycle drives attach → read → re-plan →
 // import → detach. The data source reads the same listing, where the two kinds
 // of entry sit side by side.
-func TestAccDtcloudRouterInterface_lifecycle(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_lifecycle(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -95,11 +127,11 @@ func TestAccDtcloudRouterInterface_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterInterface_createWaitsForThePort pins that the port id is
+// TestOfflineDtcloudRouterInterface_createWaitsForThePort pins that the port id is
 // found by watching the interface list, because the attach endpoint answers with
 // the router. The fake holds a new interface out of the listing for several
 // reads, so a create that took the first answer would end up with no port id.
-func TestAccDtcloudRouterInterface_createWaitsForThePort(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_createWaitsForThePort(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -131,11 +163,11 @@ func TestAccDtcloudRouterInterface_createWaitsForThePort(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterInterface_requestedAddressIsSent pins that asking for an
+// TestOfflineDtcloudRouterInterface_requestedAddressIsSent pins that asking for an
 // address means sending it without an IP version. The endpoint branches on the
 // first fixed IP and an entry declaring IPv4 discards the address, so a request
 // built the obvious way silently gets a different one.
-func TestAccDtcloudRouterInterface_requestedAddressIsSent(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_requestedAddressIsSent(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -166,10 +198,10 @@ func TestAccDtcloudRouterInterface_requestedAddressIsSent(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterInterface_detachWaitsForThePortToGo pins that destroy does
+// TestOfflineDtcloudRouterInterface_detachWaitsForThePortToGo pins that destroy does
 // not return while the interface is still attached. The fake keeps a detached
 // one in the listing for several reads.
-func TestAccDtcloudRouterInterface_detachWaitsForThePortToGo(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_detachWaitsForThePortToGo(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -202,14 +234,14 @@ func TestAccDtcloudRouterInterface_detachWaitsForThePortToGo(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt pins that an
+// TestOfflineDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt pins that an
 // interface a static route points through is refused by the platform. Found on a
 // live run by replacing an interface while a route pointed through it.
 //
 // The consequence is an ordering one: a router's routes have to go before its
 // interfaces, and Terraform only knows that if the configuration says so — which
 // is why the example and both documents carry a `depends_on`.
-func TestAccDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -244,7 +276,7 @@ resource "dtcloud_router_static_route" "pinning" {
 	})
 }
 
-// TestAccDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort is named after
+// TestOfflineDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort is named after
 // the rule it protects: two interfaces attached to one router at the same time
 // each end up holding the port that belongs to it.
 //
@@ -253,7 +285,7 @@ resource "dtcloud_router_static_route" "pinning" {
 // after. Terraform applies up to ten resources at once, so two attaches overlap
 // and either comparison can see the other's port. The provider serialises them
 // on the router id; without that, both resources can adopt the same one.
-func TestAccDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
+func TestOfflineDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

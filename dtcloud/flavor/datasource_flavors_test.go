@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 // fakeFlavorAPI stands in for the /openstack/flavors routes.
@@ -31,7 +31,7 @@ func fakeFlavorAPI() http.Handler {
 	})
 }
 
-func TestAccDtcloudFlavors(t *testing.T) {
+func TestOfflineDtcloudFlavors(t *testing.T) {
 	server := httptest.NewServer(fakeFlavorAPI())
 	defer server.Close()
 

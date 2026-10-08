@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func groupConfig(endpoint, name, description string) string {
@@ -32,9 +32,9 @@ data "dtcloud_security_groups" "all" {
 `, name, description)
 }
 
-// TestAccDtcloudSecurityGroup_lifecycle drives create → read → re-plan →
+// TestOfflineDtcloudSecurityGroup_lifecycle drives create → read → re-plan →
 // in-place edit → import → destroy, and covers both data sources alongside.
-func TestAccDtcloudSecurityGroup_lifecycle(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_lifecycle(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -118,10 +118,10 @@ func TestAccDtcloudSecurityGroup_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_descriptionCanBeCleared pins the round trip that
+// TestOfflineDtcloudSecurityGroup_descriptionCanBeCleared pins the round trip that
 // removes a description: the update sends it as an empty string, which the
 // route allows, and the group reads back with none.
-func TestAccDtcloudSecurityGroup_descriptionCanBeCleared(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_descriptionCanBeCleared(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -150,9 +150,9 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_descriptionOnlySpaces pins the API's refusal of
+// TestOfflineDtcloudSecurityGroup_descriptionOnlySpaces pins the API's refusal of
 // a blank description as a plan-time error.
-func TestAccDtcloudSecurityGroup_descriptionOnlySpaces(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_descriptionOnlySpaces(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: acctest.ProviderFactories(),
 		Steps: []resource.TestStep{
@@ -170,11 +170,11 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_renameWithoutDescription renames a group that
+// TestOfflineDtcloudSecurityGroup_renameWithoutDescription renames a group that
 // never had a description. The update must leave the description out rather
 // than send an empty one: the deployed API refuses an empty string, and a
 // rename that sent one failed live on 26.0.0.
-func TestAccDtcloudSecurityGroup_renameWithoutDescription(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_renameWithoutDescription(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -212,9 +212,9 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_nameCharset pins the API's character rule as
+// TestOfflineDtcloudSecurityGroup_nameCharset pins the API's character rule as
 // a plan-time error rather than a 406 halfway through an apply.
-func TestAccDtcloudSecurityGroup_nameCharset(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_nameCharset(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -234,11 +234,11 @@ resource "dtcloud_security_group" "bad" {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_deletedOutside is the test that earns the fake's
+// TestOfflineDtcloudSecurityGroup_deletedOutside is the test that earns the fake's
 // error shape. These routes carry no numeric code anywhere, so dterr.IsNotFound
 // has to recognise "does not exist" in the message; if that fallback stops
 // working, a group deleted elsewhere becomes a hard error instead of a rebuild.
-func TestAccDtcloudSecurityGroup_deletedOutside(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_deletedOutside(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -281,10 +281,10 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestAccDtcloudSecurityGroup_inUse covers the delete the platform refuses: a
+// TestOfflineDtcloudSecurityGroup_inUse covers the delete the platform refuses: a
 // group still bound to a port cannot go, and that has to surface rather than be
 // swallowed as "already gone".
-func TestAccDtcloudSecurityGroup_inUse(t *testing.T) {
+func TestOfflineDtcloudSecurityGroup_inUse(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -327,9 +327,9 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestAccDtcloudMyIP covers the data source that scopes a rule to the caller
+// TestOfflineDtcloudMyIP covers the data source that scopes a rule to the caller
 // without anyone looking their address up by hand.
-func TestAccDtcloudMyIP(t *testing.T) {
+func TestOfflineDtcloudMyIP(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

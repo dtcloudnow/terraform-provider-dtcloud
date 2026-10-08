@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccDtcloudVMNetworkInterface covers attach → read → in-place update of the
+// TestOfflineDtcloudVMNetworkInterface covers attach → read → in-place update of the
 // security groups → import → detach.
-func TestAccDtcloudVMNetworkInterface(t *testing.T) {
+func TestOfflineDtcloudVMNetworkInterface(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -103,11 +103,11 @@ resource "dtcloud_vm_network_interface" "extra" {
 	})
 }
 
-// TestAccDtcloudVMNetworkInterface_matchesTheVMBlock pins the alignment between
+// TestOfflineDtcloudVMNetworkInterface_matchesTheVMBlock pins the alignment between
 // this resource and dtcloud_vm's `network` block: the same configuration has to
 // be accepted by both. `fixed_ip` is Optional on both, and omitting it must
 // still produce an address.
-func TestAccDtcloudVMNetworkInterface_matchesTheVMBlock(t *testing.T) {
+func TestOfflineDtcloudVMNetworkInterface_matchesTheVMBlock(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -157,7 +157,7 @@ resource "dtcloud_vm_network_interface" "extra" {
 	})
 }
 
-// TestAccDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort is named
+// TestOfflineDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort is named
 // after the rule it protects: two interfaces attached to one machine at the same
 // time each end up holding the port that belongs to it.
 //
@@ -166,7 +166,7 @@ resource "dtcloud_vm_network_interface" "extra" {
 // applies up to ten resources at once, so two attaches overlap and either
 // comparison can see the other's port. The provider serialises them on the VM
 // id; without that, both resources can adopt the same one.
-func TestAccDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
+func TestOfflineDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

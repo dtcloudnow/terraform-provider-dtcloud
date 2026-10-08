@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
+// TestOfflineDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
 // read → re-plan → in-place rename → ForceNew on flavor → import → destroy.
-func TestAccDtcloudVM_lifecycle(t *testing.T) {
+func TestOfflineDtcloudVM_lifecycle(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -197,9 +197,9 @@ func TestAccDtcloudVM_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVM_createError checks that a VM landing in ERROR fails the
+// TestOfflineDtcloudVM_createError checks that a VM landing in ERROR fails the
 // apply promptly instead of blocking until the create timeout.
-func TestAccDtcloudVM_createError(t *testing.T) {
+func TestOfflineDtcloudVM_createError(t *testing.T) {
 	api := newFakeVMAPI()
 	api.buildPolls = 0
 	api.failWithError = true
@@ -217,10 +217,10 @@ func TestAccDtcloudVM_createError(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVM_userDataAndScript pins a rule no schema can express:
+// TestOfflineDtcloudVM_userDataAndScript pins a rule no schema can express:
 // cloud-init is built from `script` only when `user_data` is absent, so setting
 // both discards the script without a word.
-func TestAccDtcloudVM_userDataAndScript(t *testing.T) {
+func TestOfflineDtcloudVM_userDataAndScript(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -267,7 +267,7 @@ resource "dtcloud_vm" "both" {
 	})
 }
 
-// TestAccDtcloudVM_userDataIsEncodedOnce pins where the base64 lives.
+// TestOfflineDtcloudVM_userDataIsEncodedOnce pins where the base64 lives.
 //
 // The API refuses a raw cloud-config document — "'#cloud-config\n' is not a
 // 'base64'" — so exactly one of the configuration and the provider has to
@@ -281,7 +281,7 @@ resource "dtcloud_vm" "both" {
 // compared. Breaking either half fails this: drop encodeUserData and the fake
 // rejects the raw document, encode in the configuration too and the decoded
 // value is base64 rather than the document.
-func TestAccDtcloudVM_userDataIsEncodedOnce(t *testing.T) {
+func TestOfflineDtcloudVM_userDataIsEncodedOnce(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -342,10 +342,10 @@ resource "dtcloud_vm" "userdata" {
 	})
 }
 
-// TestAccDtcloudVM_bootFromExistingVolume boots from a volume that already
+// TestOfflineDtcloudVM_bootFromExistingVolume boots from a volume that already
 // exists. Found live: the platform refuses volume_type for such a disk, so the
 // field must not be sent — and must still be required for every other source.
-func TestAccDtcloudVM_bootFromExistingVolume(t *testing.T) {
+func TestOfflineDtcloudVM_bootFromExistingVolume(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -406,10 +406,10 @@ resource "dtcloud_vm" "test" {
 	})
 }
 
-// TestAccDtcloudVM_credentialsNotAskedForAnISO keeps asking for key_name,
+// TestOfflineDtcloudVM_credentialsNotAskedForAnISO keeps asking for key_name,
 // user_data or script, except for an install from an ISO: the installer runs on
 // the console and none of the three reaches it.
-func TestAccDtcloudVM_credentialsNotAskedForAnISO(t *testing.T) {
+func TestOfflineDtcloudVM_credentialsNotAskedForAnISO(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -459,10 +459,10 @@ resource "dtcloud_vm" "test" {
 	})
 }
 
-// TestAccDtcloudVM_notDeletedMidTransition destroys a VM that is still
+// TestOfflineDtcloudVM_notDeletedMidTransition destroys a VM that is still
 // rebooting. The delete must wait for the reboot to finish rather than land in
 // the middle of it.
-func TestAccDtcloudVM_notDeletedMidTransition(t *testing.T) {
+func TestOfflineDtcloudVM_notDeletedMidTransition(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
