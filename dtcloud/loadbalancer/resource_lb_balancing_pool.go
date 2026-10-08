@@ -394,19 +394,23 @@ func resourceDtcloudLBBalancingPoolDelete(ctx context.Context, d *schema.Resourc
 	defer lockLB(meta, lbID)()
 	bpID := d.Get("balancing_pool_id").(string)
 
-	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
+	gone, err := deleteChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
 		_, err := client.LoadBalancer.DeleteLoadBalancerBalancingPool(ctx, lbID, bpID, nil)
 		if dterr.IsNotFound(err) {
 			return nil
 		}
 		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error deleting balancing pool %q: %s", bpID, err)
-		}
+	})
+	if gone {
+		// The load balancer is gone, and the balancing pool went with it.
+		d.SetId("")
+		return nil
+	}
+	if err != nil && !dterr.IsNotFound(err) {
+		return diag.Errorf("Error deleting balancing pool %q: %s", bpID, err)
 	}
 
-	err := waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
+	err = waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
 		pools, _, err := client.LoadBalancer.ListLoadBalancerBalancingPools(ctx, lbID, nil)
 		if err != nil {
 			if dterr.IsNotFound(err) {

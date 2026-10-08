@@ -282,19 +282,23 @@ func resourceDtcloudLBMemberDelete(ctx context.Context, d *schema.ResourceData, 
 	poolID := bareID(d.Get("pool_id").(string))
 	memberID := d.Get("member_id").(string)
 
-	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
+	gone, err := deleteChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
 		_, err := client.LoadBalancer.DeleteLoadBalancerMember(ctx, lbID, poolID, memberID, nil)
 		if dterr.IsNotFound(err) {
 			return nil
 		}
 		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error removing member %q: %s", memberID, err)
-		}
+	})
+	if gone {
+		// The load balancer is gone, and the member went with it.
+		d.SetId("")
+		return nil
+	}
+	if err != nil && !dterr.IsNotFound(err) {
+		return diag.Errorf("Error removing member %q: %s", memberID, err)
 	}
 
-	err := waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
+	err = waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
 		members, _, err := client.LoadBalancer.ListLoadBalancerMembers(ctx, lbID, poolID, nil)
 		if err != nil {
 			if dterr.IsNotFound(err) {

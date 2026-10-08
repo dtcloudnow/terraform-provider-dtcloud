@@ -351,23 +351,36 @@ func resourceDtcloudLBDelete(ctx context.Context, d *schema.ResourceData, meta i
 	client := meta.(*config.CombinedConfig).DTClient()
 
 	timeout := d.Timeout(schema.TimeoutDelete)
-	if err := waitForLBSettled(ctx, client, d.Id(), timeout); err != nil {
-		return diag.Errorf("Error waiting for load balancer %q before deleting it: %s", d.Id(), err)
+	gone, err := lbMissing(ctx, client, d.Id())
+	if err != nil {
+		return diag.Errorf("Error reading load balancer %q before deleting it: %s", d.Id(), err)
 	}
-	if err := retryBusy(ctx, timeout, func() error {
-		_, err := client.LoadBalancer.DeleteLoadBalancer(ctx, d.Id(), nil)
-		if dterr.IsNotFound(err) {
-			return nil
-		}
-		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error deleting load balancer %q: %s", d.Id(), err)
+	if !gone {
+		err := waitForLBSettled(ctx, client, d.Id(), timeout)
+		gone = lbGone(err)
+		if err != nil && !gone {
+			return diag.Errorf("Error waiting for load balancer %q before deleting it: %s", d.Id(), err)
 		}
 	}
 
-	if err := waitForLBGone(ctx, client, d.Id(), d.Timeout(schema.TimeoutDelete)); err != nil {
-		return diag.Errorf("Error waiting for load balancer %q to be deleted: %s", d.Id(), err)
+	// Already gone when deleted outside Terraform: skip straight to the floating
+	// IP, which deleting the load balancer would not have released either.
+	if !gone {
+		if err := retryBusy(ctx, timeout, func() error {
+			_, err := client.LoadBalancer.DeleteLoadBalancer(ctx, d.Id(), nil)
+			if dterr.IsNotFound(err) {
+				return nil
+			}
+			return err
+		}); err != nil {
+			if !dterr.IsNotFound(err) {
+				return diag.Errorf("Error deleting load balancer %q: %s", d.Id(), err)
+			}
+		}
+
+		if err := waitForLBGone(ctx, client, d.Id(), d.Timeout(schema.TimeoutDelete)); err != nil {
+			return diag.Errorf("Error waiting for load balancer %q to be deleted: %s", d.Id(), err)
+		}
 	}
 
 	// Deleting the load balancer only detaches its floating IP. One allocated for

@@ -233,19 +233,23 @@ func resourceDtcloudLBHealthMonitorDelete(ctx context.Context, d *schema.Resourc
 	defer lockLB(meta, lbID)()
 	hmID := d.Get("health_monitor_id").(string)
 
-	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
+	gone, err := deleteChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
 		_, err := client.LoadBalancer.DeleteLoadBalancerHealthMonitor(ctx, lbID, hmID, nil)
 		if dterr.IsNotFound(err) {
 			return nil
 		}
 		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error deleting health monitor %q: %s", hmID, err)
-		}
+	})
+	if gone {
+		// The load balancer is gone, and the monitor went with it.
+		d.SetId("")
+		return nil
+	}
+	if err != nil && !dterr.IsNotFound(err) {
+		return diag.Errorf("Error deleting health monitor %q: %s", hmID, err)
 	}
 
-	err := waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
+	err = waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
 		monitors, _, err := client.LoadBalancer.ListLoadBalancerHealthMonitors(ctx, lbID, nil)
 		if err != nil {
 			if dterr.IsNotFound(err) {
