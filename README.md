@@ -1,8 +1,8 @@
 # Terraform Provider for DT Cloud
 
 Manage DT Cloud (CMP) infrastructure with Terraform: virtual machines, networks, routers,
-security groups, elastic IPs, volumes, snapshots, images and load balancers, together with
-read-only data sources for the catalogue and your account.
+security groups, elastic IPs, volumes, snapshots, images, load balancers and Kubernetes clusters,
+together with read-only data sources for the catalogue and your account.
 
 The full reference for every resource and data source is on the
 [Terraform Registry](https://registry.terraform.io/providers/dtcloudnow/dtcloud/latest/docs).
@@ -38,8 +38,10 @@ terraform-provider-dtcloud configure
 
 It asks for your access key, secret key and region, checks them against the API before saving
 anything, and writes them to your user configuration directory with owner-only permissions.
-Every project on the machine then works with the empty `provider` block above. If the command is
-not on your `PATH`, run `terraform plan` without credentials: the error prints the full path to it.
+Every configuration on the machine then works with the empty `provider` block above -- plus a
+`project_id` when the key reaches more than one project in the region, which `configure` asks for
+and prints. If the command is not on your `PATH`, run `terraform plan` without credentials: the
+error prints the full path to it.
 
 Then describe what you want and apply it:
 
@@ -62,15 +64,25 @@ terraform apply
 | `secret_key`   | `DTCLOUD_SECRET_KEY` | Sensitive.                                      |
 | `api_endpoint` | `DTCLOUD_API_URL`    | Base URL of the API, ending in `/api/v1`.       |
 | `region_id`    | `DTCLOUD_REGION_ID`  | The region every call is made in.               |
+| `project_id`   | `DTCLOUD_PROJECT_ID` | The project to work in; not from the file.      |
 
-All four are required. There are three ways to supply them; values resolve highest first from
-the `provider` block, the environment, and the configuration file. Whichever you use, keep
+The first four are always required. There are three ways to supply them; values resolve highest first
+from the `provider` block, the environment, and the configuration file. Whichever you use, keep
 credentials out of your `.tf` files, which end up in version control.
+
+`project_id` is required as soon as the key reaches more than one project in the region; with a
+single project it can be left out. Without it the provider refuses to start, and its error lists the
+projects with their ids. It belongs to the configuration, not to the machine: set it in the
+`provider` block (or `DTCLOUD_PROJECT_ID` in CI); the configuration file does not hold it, so two
+configurations on one machine can work in two projects. The provider switches the user's selection to
+that project when it starts, and stops if it moves while Terraform runs. The provider documentation's "Projects" section explains
+the details, including why Terraform is best given a key of its own.
 
 ### Save them once with `configure`
 
 The way shown in [Getting started](#getting-started): the values go to a file in your user
-configuration directory, and every project on the machine works with an empty `provider` block.
+configuration directory, and every configuration on the machine works with an empty `provider`
+block, apart from the `project_id` described above.
 `configure` targets production unless given `--api-url`, and `--profile <name>` saves a second
 account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
 

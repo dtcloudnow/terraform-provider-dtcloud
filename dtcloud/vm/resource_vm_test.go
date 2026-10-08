@@ -459,6 +459,82 @@ resource "dtcloud_vm" "test" {
 	})
 }
 
+// TestOfflineDtcloudVM_isoInstallVolumes installs from an ISO onto a blank disk,
+// booting either from the disk or from the installer, with the installer listed
+// first. The platform lists an ISO install's disks before its cdrom, whichever
+// boots, so volumes must be matched to devices by what they are, not by
+// position: matched by position, the 10 GB device took the 20 GB one's size,
+// and every plan -- destroy's as well -- failed on a volume that "cannot be
+// decreased".
+func TestOfflineDtcloudVM_isoInstallVolumes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cdromBoot, cdromSize, diskBoot, diskSize int
+	}{
+		// The fake reports the device with boot_index 0 at 20 GB.
+		"boot from disk":  {cdromBoot: 1, cdromSize: 10, diskBoot: 0, diskSize: 20},
+		"boot from cdrom": {cdromBoot: 0, cdromSize: 20, diskBoot: 1, diskSize: 64},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newFakeVMAPI()
+			server := httptest.NewServer(api)
+			defer server.Close()
+
+			config := acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_vm" "test" {
+  name      = "tf-acc-iso-install"
+  flavor_id = "flavor-small"
+
+  network {
+    uuid            = "11111111-2222-3333-4444-555555555555"
+    security_groups = ["sg-default"]
+    fixed_ip {
+      ip_version = 4
+    }
+  }
+
+  block_device {
+    boot_index            = %d
+    volume_size           = %d
+    source_type           = "image"
+    device_type           = "cdrom"
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+    uuid                  = "img-0001"
+  }
+  block_device {
+    boot_index            = %d
+    volume_size           = %d
+    source_type           = "blank"
+    device_type           = "disk"
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+  }
+}
+`, tc.cdromBoot, tc.cdromSize, tc.diskBoot, tc.diskSize)
+
+			resource.UnitTest(t, resource.TestCase{
+				ProviderFactories: acctest.ProviderFactories(),
+				Steps: []resource.TestStep{
+					{
+						Config: config,
+						Check: resource.ComposeTestCheckFunc(
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.0.volume_size", fmt.Sprint(tc.cdromSize)),
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.0.uuid", "img-0001"),
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.1.volume_size", fmt.Sprint(tc.diskSize)),
+						),
+					},
+					{
+						Config:   config,
+						PlanOnly: true,
+					},
+				},
+			})
+		})
+	}
+}
+
 // TestOfflineDtcloudVM_notDeletedMidTransition destroys a VM that is still
 // rebooting. The delete must wait for the reboot to finish rather than land in
 // the middle of it.

@@ -41,6 +41,10 @@ type FileValues struct {
 	SecretKey   string
 	APIEndpoint string
 	RegionID    string
+	// IgnoredProjectID is a project_id found in the file, which is not used: the
+	// project belongs to the Terraform configuration, not to the machine, so that
+	// two configurations on one machine can work in two projects.
+	IgnoredProjectID string
 }
 
 // profile is one account's settings. The key names mirror dtctl's config, so a
@@ -54,6 +58,8 @@ type profile struct {
 	// Not a string: an unquoted `region_id: 1` decodes as an int and would fail
 	// the whole document. This accepts either spelling.
 	RegionID any `yaml:"region_id"`
+	// ProjectID is read only to say that it is not used; see FileValues.
+	ProjectID string `yaml:"project_id"`
 }
 
 func (p profile) values() FileValues {
@@ -62,6 +68,8 @@ func (p profile) values() FileValues {
 		SecretKey:   strings.TrimSpace(p.API.SecretKey),
 		APIEndpoint: strings.TrimSpace(p.API.BaseURL),
 		RegionID:    scalarToString(p.RegionID),
+
+		IgnoredProjectID: strings.TrimSpace(p.ProjectID),
 	}
 }
 

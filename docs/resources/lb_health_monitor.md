@@ -56,6 +56,7 @@ resource "dtcloud_lb_health_monitor" "web" {
 - `id` (String) The ID of this resource.
 - `name` (String) Name assigned by the platform.
 - `operating_status` (String) Operating status.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `provisioning_status` (String) Provisioning status.
 
 <a id="nestedblock--timeouts"></a>

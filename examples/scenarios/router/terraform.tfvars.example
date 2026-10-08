@@ -7,3 +7,6 @@
 external_network_id = "00000000-0000-0000-0000-000000000000"
 
 cidr = "10.98.0.0/24"
+
+# Only when the key reaches more than one project in the region.
+# project_id = "c2d8816f000000000000000000000000"

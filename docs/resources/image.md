@@ -59,6 +59,7 @@ resource "dtcloud_image" "nightly" {
 
 - `id` (String) The ID of this resource.
 - `os_type` (String) `linux` or `windows`, when the platform reports it. Frequently empty here: the details endpoint passes the value straight through, while the list endpoint behind `dtcloud_images` guesses it from `os_distro` when it is missing.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `size` (String) Size of the captured data, as the platform formats it — `1.2 GB` or `250 MB`. There is no endpoint that reports it as a number. An image with no data yet reads as `0 MB`.
 - `status` (String) Status reported by the platform. `active` is the only status a machine can be built from; `queued` and `saving` mean the data is not there yet, and `killed` means the capture failed.
 - `type` (String) How the platform categorises the image: `ISO` or `Template (VM)`. This is not `disk_format` — it is derived from it, and the two are not interchangeable.

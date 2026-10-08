@@ -1,0 +1,20 @@
+- en: |-
+    Lists the Kubernetes versions a cluster can be created with, newest first.
+  tr: |-
+    Bir kümenin oluşturulabileceği Kubernetes sürümlerini, en yeniden başlayarak listeler.
+- en: |-
+    The newest version on offer.
+  tr: |-
+    Sunulan en yeni sürüm.
+- en: |-
+    The versions on offer, newest first. Deprecated versions are not listed: a cluster cannot be created with one.
+  tr: |-
+    Sunulan sürümler, en yeniden başlayarak. Kullanımdan kaldırılmış sürümler listelenmez: onlarla küme oluşturulamaz.
+- en: |-
+    **The list is per region.** Each region offers its own versions, and the provider's `region_id` decides which are read.
+  tr: |-
+    **Liste bölgeye özeldir.** Her bölge kendi sürümlerini sunar; hangilerinin okunacağına sağlayıcının `region_id` değeri karar verir.
+- en: |-
+    **Pin the version; do not build from `latest_version`.** A cluster cannot be upgraded, so a cluster built from `latest_version` is planned for replacement -- a new, empty cluster -- as soon as a newer version is published. Write the version out.
+  tr: |-
+    **Sürümü sabitleyin; `latest_version` ile kurmayın.** Bir küme yükseltilemez; bu yüzden `latest_version` ile kurulan bir küme, daha yeni bir sürüm yayımlanır yayımlanmaz yenisiyle -- yeni ve boş bir kümeyle -- değiştirilmek üzere planlanır. Sürümü açıkça yazın.

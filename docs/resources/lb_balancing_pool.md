@@ -94,6 +94,7 @@ resource with `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` and
 - `listener_id` (String) ID of the listener the platform created.
 - `members_state` (List of String) Operating state of each member.
 - `members_total` (Number) Number of members in the pool.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `status` (String) Status reported by the platform.
 
 <a id="nestedblock--insert_headers"></a>

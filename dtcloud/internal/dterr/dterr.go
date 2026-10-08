@@ -18,7 +18,7 @@ import (
 // for endpoints that answer in some other shape. Matching English prose is
 // fragile, so it is deliberately the second choice.
 func IsNotFound(err error) bool {
-	if err == nil {
+	if err == nil || isProjectSwitched(err) {
 		return false
 	}
 
@@ -33,6 +33,23 @@ func IsNotFound(err error) bool {
 		strings.Contains(msg, "does not exist") ||
 		strings.Contains(msg, "no such") ||
 		strings.Contains(msg, "could not be found")
+}
+
+// ProjectSwitched is the error a request fails with when the project the key's
+// user works in moved during the run (see config/project.go). It is never a
+// missing resource, a busy one or a passing fault, whatever its text happens to
+// contain -- the classifiers above match on words, and this message quotes the
+// API's answer, ids and all. Reading it as "not found" would drop a resource
+// from state; as "busy" or "transient", retry into the wrong project.
+type ProjectSwitched struct {
+	Message string
+}
+
+func (e *ProjectSwitched) Error() string { return e.Message }
+
+func isProjectSwitched(err error) bool {
+	var ps *ProjectSwitched
+	return errors.As(err, &ps)
 }
 
 // hasStatusCode walks a decoded JSON body looking for a numeric "code" equal to
@@ -62,7 +79,7 @@ func hasStatusCode(body any, want float64) bool {
 }
 
 func IsBusy(err error) bool {
-	if err == nil {
+	if err == nil || isProjectSwitched(err) {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
@@ -72,4 +89,22 @@ func IsBusy(err error) bool {
 		strings.Contains(msg, "pending_delete") ||
 		strings.Contains(msg, "conflict") ||
 		strings.Contains(msg, "409")
+}
+
+// IsTransient reports whether an error looks like the gateway in front of the
+// API failing rather than the API refusing: an HTML error page, or one of the
+// gateway statuses in its text. A long waiter may read again after one of these;
+// a single gateway hiccup should not throw away a half-hour wait.
+func IsTransient(err error) bool {
+	if err == nil || isProjectSwitched(err) {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "<html") ||
+		strings.Contains(msg, "bad gateway") ||
+		strings.Contains(msg, "gateway time") ||
+		strings.Contains(msg, "service unavailable") ||
+		strings.Contains(msg, "request timed out") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.HasSuffix(msg, "eof")
 }

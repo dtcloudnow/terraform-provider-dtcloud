@@ -65,6 +65,7 @@ so a malformed one is an error before anything is sent.
 ### Read-Only
 
 - `id` (String) The ID of this resource.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`

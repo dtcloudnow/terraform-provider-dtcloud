@@ -15,3 +15,6 @@ volume_type       = "default"
 # Optional — leave empty to skip the extra interface and disk.
 extra_network_id = ""
 extra_volume_id  = ""
+
+# Only when the key reaches more than one project in the region.
+# project_id = "c2d8816f000000000000000000000000"
