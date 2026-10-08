@@ -3,6 +3,8 @@ package setup
 import (
 	"bytes"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -220,5 +222,104 @@ func TestRunRefusesToOverwriteWithoutForce(t *testing.T) {
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "existing") {
 		t.Error("the existing file was modified")
+	}
+}
+
+// fakeAccount answers the two calls configure makes: the credential check and
+// the project list, with two projects so there is a choice to make.
+func fakeAccount() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/openstack/securitygroups":
+			_, _ = w.Write([]byte(`[]`))
+		case "/openstack/projects":
+			_, _ = w.Write([]byte(`{"lastServerId":1,"lastProjectId":"p-main","lastProject":"main","projects":[` +
+				`{"id":"p-low","name":"low-quota","domainId":"d"},{"id":"p-main","name":"main","domainId":"d"}]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"errorMessage":"no such route"}`))
+		}
+	}))
+}
+
+// With more than one project, configure asks which one and shows the provider
+// block that names it. The file does not: the project belongs to each
+// configuration, so that two of them on one machine can work in two projects.
+func TestRunAsksForAProjectWhenThereIsAChoice(t *testing.T) {
+	server := fakeAccount()
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	var out, errOut bytes.Buffer
+
+	code := Run([]string{"-access-key", "AK", "-secret-key", "SK", "-region-id", "1", "-api-url", server.URL, "-config-file", path},
+		strings.NewReader("9\n1\n"), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr: %s", code, errOut.String())
+	}
+	for _, want := range []string{"1) low-quota  p-low", "2) main  p-main   (selected now)", "Enter a number between 1 and 2"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q not shown:\n%s", want, out.String())
+		}
+	}
+	if want := `project_id = "p-low"   # low-quota`; !strings.Contains(out.String(), want) {
+		t.Errorf("%q not shown:\n%s", want, out.String())
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), "project_id") {
+		t.Errorf("the project must not be written to the file:\n%s", raw)
+	}
+}
+
+// -project-id skips the question, and is checked against what the key reaches.
+func TestRunProjectIDFlag(t *testing.T) {
+	server := fakeAccount()
+	defer server.Close()
+	dir := t.TempDir()
+	var out, errOut bytes.Buffer
+
+	args := func(project, file string) []string {
+		return []string{"-access-key", "AK", "-secret-key", "SK", "-region-id", "1", "-api-url", server.URL,
+			"-project-id", project, "-config-file", filepath.Join(dir, file)}
+	}
+	if code := Run(args("p-main", "ok.yaml"), strings.NewReader(""), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr: %s", code, errOut.String())
+	}
+	if want := `project_id = "p-main"   # main`; !strings.Contains(out.String(), want) {
+		t.Errorf("%q not shown:\n%s", want, out.String())
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "ok.yaml"))
+	if strings.Contains(string(raw), "project_id") {
+		t.Errorf("the project must not be written to the file:\n%s", raw)
+	}
+
+	errOut.Reset()
+	if code := Run(args("p-nope", "bad.yaml"), strings.NewReader(""), &out, &errOut); code == 0 {
+		t.Error("a project the key does not reach should be refused")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "bad.yaml")); err == nil {
+		t.Error("nothing should be written for a refused project")
+	}
+}
+
+// The provider block configure shows names whatever the file cannot stand in
+// for: the profile when one was written, the project when there was a choice.
+func TestProviderBlockAdvice(t *testing.T) {
+	for _, tc := range []struct {
+		profile string
+		project chosenProject
+		want    []string
+	}{
+		{want: []string{`provider "dtcloud" {}`}},
+		{profile: "prod", want: []string{"Select this profile", `profile    = "prod"`}},
+		{project: chosenProject{ID: "p-main", Name: "main"}, want: []string{"not saved in the file", `project_id = "p-main"   # main`}},
+		{profile: "prod", project: chosenProject{ID: "p-main", Name: "main"}, want: []string{`profile    = "prod"`, `project_id = "p-main"   # main`}},
+	} {
+		got := providerBlockAdvice(tc.profile, tc.project)
+		for _, w := range tc.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("profile %q, project %q: %q missing from\n%s", tc.profile, tc.project.ID, w, got)
+			}
+		}
 	}
 }

@@ -5,12 +5,12 @@
 page_title: "dtcloud_projects Data Source - dtcloud"
 subcategory: "Account"
 description: |-
-  Lists the projects on the account, and reports which one the provider is currently scoped to.
+  Lists the projects this API key reaches in the provider's region, and reports which one the provider works in.
 ---
 
 # dtcloud_projects (Data Source)
 
-Lists the projects on the account, and reports which one the provider is currently scoped to.
+Lists the projects this API key reaches in the provider's region, and reports which one the provider works in.
 
 ## Example Usage
 
@@ -27,11 +27,11 @@ output "active_project" {
 
 ### Read-Only
 
-- `active_project_id` (String) The project the caller's session is currently pointed at. Everything this provider creates lands in it.
+- `active_project_id` (String) The project this provider works in: everything it creates lands there. It is `project_id` when that is set; otherwise the region's only project, since `project_id` is required when there are more.
 - `active_project_name` (String) Name of that project.
-- `active_region_id` (Number) The region the caller's session is currently pointed at.
+- `active_region_id` (Number) The region of the project selected for the key's user, which is not necessarily the provider's region.
 - `id` (String) The ID of this resource.
-- `projects` (List of Object) The projects visible to the caller. (see [below for nested schema](#nestedatt--projects))
+- `projects` (List of Object) The projects this API key reaches in the region; `id` is the value `project_id` takes. (see [below for nested schema](#nestedatt--projects))
 
 <a id="nestedatt--projects"></a>
 ### Nested Schema for `projects`
@@ -48,6 +48,8 @@ Read-Only:
 that project. Outputting it in a configuration that manages more than a handful of resources makes a
 misconfigured credential obvious rather than surprising.
 
-* **Changing the active project is not exposed.** The API has an endpoint for it, but it switches the
-  caller's session rather than any infrastructure, so driving it from Terraform would silently move
-  where every other call lands.
+* **Choosing the project is the provider's `project_id`.** It is required when the key reaches more
+  than one project in the region, settled once when the provider is configured, and the run stops if
+  the selection moves after that; see "Projects" on the provider page. This data source only reports.
+* **The list is per region.** It holds the projects the key reaches in the provider's region; the id
+  of one of them is what `project_id` takes.

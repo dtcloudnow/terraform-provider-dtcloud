@@ -1,0 +1,12 @@
+- en: |-
+    Lists the Kubernetes clusters in the provider's region.
+  tr: |-
+    Sağlayıcının bölgesindeki Kubernetes kümelerini listeler.
+- en: |-
+    The clusters, as the platform lists them.
+  tr: |-
+    Kümeler, platformun listelediği haliyle.
+- en: |-
+    **The list reports a display shape.** For node groups, flavors and volumes, read one cluster with `dtcloud_kubernetes_cluster`.
+  tr: |-
+    **Liste, görüntüleme biçiminde bildirilir.** Düğüm grupları, flavor'lar ve diskler için tek bir kümeyi `dtcloud_kubernetes_cluster` ile okuyun.

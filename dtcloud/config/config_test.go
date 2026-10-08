@@ -1,6 +1,9 @@
 package config
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -125,5 +128,31 @@ func TestValuesAreTrimmed(t *testing.T) {
 	}
 	if got := client.DTClient().BaseURL.String(); got != "https://padded.example/api/v1" {
 		t.Errorf("endpoint = %q, want it trimmed", got)
+	}
+}
+
+// TestProjectIDInTheFileIsNotRead: the project belongs to the Terraform
+// configuration, not to the machine. A project_id left in the file must not
+// stand in for the provider block's -- a second configuration that forgets its
+// own would otherwise work, silently, in the first one's project. It is
+// reported instead, with where it belongs.
+func TestProjectIDInTheFileIsNotRead(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"lastProjectId": "p-main", "lastProject": "main",
+			"projects": []map[string]any{{"id": "p-dev", "name": "dev"}, {"id": "p-main", "name": "main"}},
+		})
+	}))
+	defer server.Close()
+
+	path := writeConfig(t, "api:\n  access_key: a\n  secret_key: s\n  base_url: "+server.URL+"\nregion_id: 1\nproject_id: p-main\n")
+	_, warnings, err := (&Config{ConfigFile: path}).Client()
+	if err == nil || !strings.Contains(err.Error(), "so project_id is required") {
+		t.Fatalf("err = %v, want project_id required: the file's value must not count", err)
+	}
+	joined := strings.Join(warnings, "\n")
+	if !strings.Contains(joined, "sets project_id, which is not read from there") || !strings.Contains(joined, `project_id = "p-main"`) {
+		t.Errorf("warnings = %q, want the file's project_id reported with where it belongs", warnings)
 	}
 }

@@ -74,3 +74,7 @@
     `port_security_enabled` is **not** recovered: nothing reports it back, so an import assumes the default, `true`. If the interface was attached with port security off, say so in the configuration before importing -- otherwise the value in state is wrong and nothing will tell you.
   tr: |-
     `port_security_enabled` geri **getirilmez**: hiçbir uç nokta bildirmez, bu yüzden içe aktarma varsayılanı — `true` — kabul eder. Arayüz port güvenliği kapalı bağlandıysa, içe aktarmadan önce bunu yapılandırmada belirtin; yoksa state'teki değer yanlış olur ve bunu size kimse söylemez.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

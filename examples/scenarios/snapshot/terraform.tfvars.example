@@ -9,3 +9,6 @@ storage_policy = ""
 # restore copies it back, so this example moves three times this much data.
 # Keep it small.
 size = 20
+
+# Only when the key reaches more than one project in the region.
+# project_id = "c2d8816f000000000000000000000000"

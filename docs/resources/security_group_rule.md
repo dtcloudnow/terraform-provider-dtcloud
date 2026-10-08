@@ -68,6 +68,7 @@ family: `0.0.0.0/0` for IPv4, `::/0` for IPv6.
 - `description` (String) Description of the rule. Read-only: the create route does not accept one, so this is only ever non-empty for a rule created outside Terraform.
 - `id` (String) The ID of this resource.
 - `normalized_cidr` (String) `remote_ip_prefix` with its host bits cleared, as the platform computes it — `10.0.0.5/24` is reported here as `10.0.0.0/24`.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`

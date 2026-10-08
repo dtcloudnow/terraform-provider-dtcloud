@@ -66,6 +66,7 @@ addresses. It is what makes a `for_each` member set possible without pasting ids
 
 - `id` (String) The ID of this resource.
 - `member_id` (String) ID of the member on its own, without the load balancer and pool prefixes.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `state` (String) Operating state reported by the platform.
 - `vm_name` (String) Name of the VM behind this member, as reported by the API.
 

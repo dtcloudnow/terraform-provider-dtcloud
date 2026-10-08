@@ -1,0 +1,68 @@
+- en: |-
+    Reads a Kubernetes cluster by id or by name. For its credentials, use dtcloud_kubernetes_kubeconfig.
+  tr: |-
+    Bir Kubernetes kümesini kimliğiyle ya da adıyla okur. Kimlik bilgileri için dtcloud_kubernetes_kubeconfig kullanın.
+- en: |-
+    Reads a Kubernetes cluster by id or by name. For its credentials, use `dtcloud_kubernetes_kubeconfig`.
+  tr: |-
+    Bir Kubernetes kümesini kimliğiyle ya da adıyla okur. Kimlik bilgileri için `dtcloud_kubernetes_kubeconfig` kullanın.
+- en: |-
+    ID of the cluster.
+  tr: |-
+    Kümenin kimliği.
+- en: |-
+    Name of the cluster. Names are not unique: more than one match is an error.
+  tr: |-
+    Kümenin adı. Adlar benzersiz değildir: birden fazla eşleşme hatadır.
+- en: |-
+    Whether the cluster runs the autoscaler.
+  tr: |-
+    Kümede otomatik ölçekleyicinin çalışıp çalışmadığı.
+- en: |-
+    Size in GB of each node's system volume.
+  tr: |-
+    Her düğümün sistem diskinin GB cinsinden boyutu.
+- en: |-
+    Size in GB of each node's container volume.
+  tr: |-
+    Her düğümün konteyner diskinin GB cinsinden boyutu.
+- en: |-
+    SSH key installed on the nodes.
+  tr: |-
+    Düğümlere kurulan SSH anahtarı.
+- en: |-
+    Kubernetes version, empty while the cluster is being created.
+  tr: |-
+    Kubernetes sürümü; küme oluşturulurken boştur.
+- en: |-
+    Number of control plane nodes.
+  tr: |-
+    Kontrol düzlemi düğümlerinin sayısı.
+- en: |-
+    Flavor name of the control plane nodes.
+  tr: |-
+    Kontrol düzlemi düğümlerinin flavor adı.
+- en: |-
+    The nodes' network, as the platform displays it: `name: cidr`.
+  tr: |-
+    Düğümlerin ağı, platformun gösterdiği haliyle: `ad: cidr`.
+- en: |-
+    The cluster's worker node groups, the default one included.
+  tr: |-
+    Kümenin worker düğüm grupları, varsayılan grup dahil.
+- en: |-
+    Status of the cluster, such as `CREATE_COMPLETE`.
+  tr: |-
+    Kümenin durumu; örneğin `CREATE_COMPLETE`.
+- en: |-
+    Storage policy of the nodes' disks.
+  tr: |-
+    Düğüm disklerinin depolama politikası.
+- en: |-
+    **The network is display text.** The platform reports it as `name: cidr`, not by id.
+  tr: |-
+    **Ağ, görüntüleme metnidir.** Platform onu kimlikle değil, `ad: cidr` olarak bildirir.
+- en: |-
+    **No credentials here.** Reading a cluster issues nothing; `dtcloud_kubernetes_kubeconfig` does.
+  tr: |-
+    **Burada kimlik bilgisi yok.** Bir kümeyi okumak hiçbir şey düzenlemez; bunu `dtcloud_kubernetes_kubeconfig` yapar.

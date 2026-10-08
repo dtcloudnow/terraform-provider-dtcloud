@@ -41,6 +41,7 @@ resource "dtcloud_ssh_key" "deploy" {
 - `created_at` (String) When the SSH key was created, in RFC 3339 format.
 - `fingerprint` (String) The fingerprint of the SSH key.
 - `id` (String) The ID of this resource.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `user_id` (String) The ID of the user that owns the SSH key.
 
 <a id="nestedblock--timeouts"></a>

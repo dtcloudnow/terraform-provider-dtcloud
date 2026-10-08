@@ -261,21 +261,29 @@ func flattenVolumeAttachments(volumes dtgo.GetVmVolumeAttachments) []interface{}
 }
 
 // matchVolumesToBlockDevices returns, per block_device, an index into volumes or
-// -1. Past the boot volume there is no ordering, so a device is claimed only
-// when exactly one unused volume matches the recorded size and policy.
+// -1. The platform reports no ordering that can be relied on: an image boot
+// lists the boot disk first, but an ISO install lists its disks before its
+// cdrom, whichever of them boots. So a device claims the one unused volume with
+// its recorded size and policy, and only when that fails is the boot device
+// given the first volume -- which is what tells a boot disk grown outside
+// Terraform from one that is not there.
 func matchVolumesToBlockDevices(devices []interface{}, volumes dtgo.GetVmVolumeAttachments) []int {
 	used := make([]bool, len(volumes))
 	matched := make([]int, len(devices))
 
+	boot := bootDevice(devices)
+	order := make([]int, 0, len(devices))
+	if boot >= 0 {
+		order = append(order, boot)
+	}
 	for i := range devices {
 		matched[i] = -1
-	}
-	if len(devices) > 0 && len(volumes) > 0 {
-		matched[0] = 0
-		used[0] = true
+		if i != boot {
+			order = append(order, i)
+		}
 	}
 
-	for i := 1; i < len(devices); i++ {
+	for _, i := range order {
 		device, ok := devices[i].(map[string]interface{})
 		if !ok {
 			continue
@@ -299,7 +307,28 @@ func matchVolumesToBlockDevices(devices []interface{}, volumes dtgo.GetVmVolumeA
 			matched[i] = candidate
 		}
 	}
+
+	if boot >= 0 && matched[boot] < 0 && len(volumes) > 0 && !used[0] {
+		matched[boot] = 0
+	}
 	return matched
+}
+
+// bootDevice is the index of the device that boots: boot_index 0, wherever it
+// was written in the configuration. Without a boot_index 0 the first device is
+// taken.
+func bootDevice(devices []interface{}) int {
+	if len(devices) == 0 {
+		return -1
+	}
+	for i, raw := range devices {
+		if device, ok := raw.(map[string]interface{}); ok {
+			if index, ok := device["boot_index"].(int); ok && index == 0 {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 // refreshBlockDevices writes back what is reported about the boot-time disks, so
@@ -352,7 +381,7 @@ func refreshBlockDevices(d *schema.ResourceData, volumes dtgo.GetVmVolumeAttachm
 			updated["delete_on_termination"] = volumes[j].DeleteOnTermination
 			// A disk booted from an existing volume reports the image that volume was
 			// made from; its uuid is the volume, and must stay so.
-			if i == 0 && imageID != "" && device["source_type"] == "image" {
+			if i == bootDevice(existing) && imageID != "" && device["source_type"] == "image" {
 				updated["uuid"] = imageID
 			}
 		}

@@ -70,6 +70,7 @@ resource for the ones added afterwards.
 - `network_name` (String) Name of the network.
 - `port_id` (String) ID of the port the platform created for this interface.
 - `primary_ip` (String) Primary IP address on this interface.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 
 <a id="nestedblock--fixed_ip"></a>
 ### Nested Schema for `fixed_ip`

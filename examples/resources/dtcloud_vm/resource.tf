@@ -3,7 +3,7 @@ resource "dtcloud_vm" "web" {
   flavor_id = data.dtcloud_flavors.small.flavors[0].id
   state     = "running"
 
-  key_name  = dtcloud_ssh_key.deploy.name
+  key_name = dtcloud_ssh_key.deploy.name
   # Written as it should reach the guest; the provider base64-encodes it, which is
   # the only form the API accepts. Encoding it here too would double-encode it.
   user_data = file("${path.module}/cloud-init.yaml")

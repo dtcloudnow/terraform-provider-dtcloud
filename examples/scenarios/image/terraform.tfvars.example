@@ -6,3 +6,6 @@ base_image = "Debian-12-Cloudimage-NEW.qcow2"
 # Distribution the new images carry. The platform's list, not the provider's,
 # and the names carry a version: ubuntu22.04, debian12, win2k19.
 os_distro = "debian12"
+
+# Only when the key reaches more than one project in the region.
+# project_id = "c2d8816f000000000000000000000000"

@@ -12,7 +12,16 @@ terraform {
 #   export DTCLOUD_SECRET_KEY=...
 #   export DTCLOUD_API_URL=<your DT Cloud API base URL, ending in /api/v1>
 #   export DTCLOUD_REGION_ID=<region/server id>
-provider "dtcloud" {}
+# Required when the key reaches more than one project in the region; the
+# provider's error lists them. Pass it with -var or in terraform.tfvars.
+variable "project_id" {
+  type    = string
+  default = null
+}
+
+provider "dtcloud" {
+  project_id = var.project_id
+}
 
 resource "dtcloud_ssh_key" "default" {
   name       = "terraform-example"

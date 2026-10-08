@@ -44,6 +44,7 @@ resource "dtcloud_vm_volume_attachment" "data" {
 ### Read-Only
 
 - `id` (String) The ID of this resource.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `size` (Number) Size of the attached volume in GB.
 - `storage_policy` (String) Storage policy / volume type of the attached volume.
 - `volume_name` (String) Name of the attached volume.

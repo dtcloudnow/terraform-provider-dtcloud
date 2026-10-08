@@ -1,0 +1,84 @@
+- en: |-
+    Manages a worker node group of a Kubernetes cluster: a set of identical worker nodes beside the cluster's default group.
+  tr: |-
+    Bir Kubernetes kümesinin worker düğüm grubunu yönetir: kümenin varsayılan grubunun yanında, birbirinin aynısı worker düğümlerinden oluşan bir küme.
+- en: |-
+    Use one for nodes of another size than the default group's, or for nodes that should scale on their own. The default group belongs to `dtcloud_kubernetes_cluster` and cannot be managed here.
+  tr: |-
+    Varsayılan gruptakinden farklı boyutta düğümler ya da kendi başına ölçeklenmesi gereken düğümler için kullanın. Varsayılan grup `dtcloud_kubernetes_cluster`'a aittir ve burada yönetilemez.
+- en: |-
+    Larger nodes for batch work, sized by the autoscaler. The cluster has to be created with autoscaling_enabled = true for this.
+  tr: |-
+    Toplu işler için daha büyük, otomatik ölçekleyicinin boyutlandırdığı düğümler. Bunun için küme autoscaling_enabled = true ile oluşturulmuş olmalıdır.
+- en: |-
+    A fixed number of nodes.
+  tr: |-
+    Sabit sayıda düğüm.
+- en: |-
+    ID of the cluster the group belongs to.
+  tr: |-
+    Grubun ait olduğu kümenin kimliği.
+- en: |-
+    Flavor name of the group's nodes, such as `large`.
+  tr: |-
+    Grubun düğümlerinin flavor adı; örneğin `large`.
+- en: |-
+    Name of the group, unique within the cluster. It must start with a letter and contain only letters, digits, '_', '.' and '-'.
+  tr: |-
+    Grubun adı; küme içinde benzersizdir. Bir harfle başlamalı ve yalnızca harf, rakam, '_', '.' ve '-' içermelidir.
+- en: |-
+    Let the autoscaler size the group between two bounds, instead of `node_count`. The cluster needs `autoscaling_enabled`. Can be added, changed and removed in place; removing it keeps the current size.
+  tr: |-
+    Grubu `node_count` yerine iki sınır arasında otomatik ölçekleyiciye boyutlandırtır. Küme `autoscaling_enabled` gerektirir. Yerinde eklenebilir, değiştirilebilir ve kaldırılabilir; kaldırmak mevcut boyutu korur.
+- en: |-
+    Extra labels for the group's nodes, applied over the cluster's own. One with the name of a platform label replaces it. Never reported back.
+  tr: |-
+    Grubun düğümleri için ek etiketler; kümenin kendi etiketlerinin üzerine uygulanır. Bir platform etiketiyle aynı adı taşıyan, onun yerini alır. Hiçbir zaman geri bildirilmez.
+- en: |-
+    Number of nodes. Can be changed in place. Required unless `autoscaling` is set, in which case it reports the size the autoscaler chose.
+  tr: |-
+    Düğüm sayısı. Yerinde değiştirilebilir. `autoscaling` ayarlanmadıkça zorunludur; ayarlandığında otomatik ölçekleyicinin seçtiği boyutu bildirir.
+- en: |-
+    ID of the node group on its own, without the cluster prefix.
+  tr: |-
+    Küme öneki olmadan, düğüm grubunun kendi kimliği.
+- en: |-
+    Most nodes the autoscaler adds. Each one counts against the project's quotas.
+  tr: |-
+    Otomatik ölçekleyicinin ekleyeceği en fazla düğüm sayısı. Her biri projenin kotalarından sayılır.
+- en: |-
+    Fewest nodes the autoscaler keeps. The group starts at this size.
+  tr: |-
+    Otomatik ölçekleyicinin tuttuğu en az düğüm sayısı. Grup bu boyutta başlar.
+- en: |-
+    **What changes in place.** `node_count` and `autoscaling`. The flavor and the labels are fixed; changing them replaces the group, and its nodes with it.
+  tr: |-
+    **Yerinde değişenler.** `node_count` ve `autoscaling`. Flavor ve etiketler sabittir; değiştirmek grubu, düğümleriyle birlikte, yenisiyle değiştirir.
+- en: |-
+    **Fixed size or autoscaled.** A group has either `node_count` nodes or, with `autoscaling`, between `min_count` and `max_count` chosen by the autoscaler; `node_count` then reports the current size and is not compared. Removing the block keeps the current size, unless `node_count` names another. Autoscaling needs a cluster created with `autoscaling_enabled`; the provider checks before it sends anything.
+  tr: |-
+    **Sabit boyut ya da otomatik ölçekleme.** Bir grupta ya `node_count` kadar düğüm vardır ya da `autoscaling` ile `min_count` ve `max_count` arasında otomatik ölçekleyicinin seçtiği sayıda; bu durumda `node_count` mevcut boyutu bildirir ve karşılaştırılmaz. Bloğu kaldırmak, `node_count` başka bir değer belirtmedikçe mevcut boyutu korur. Otomatik ölçekleme `autoscaling_enabled` ile oluşturulmuş bir küme gerektirir; sağlayıcı bunu hiçbir şey göndermeden önce denetler.
+- en: |-
+    **One change at a time, per cluster.** Every change to a group runs an update of the whole cluster. Groups of one cluster, and the cluster itself, are changed one after the other even when Terraform plans them together, because the platform does not stop two changes from competing.
+  tr: |-
+    **Küme başına her seferinde tek değişiklik.** Bir gruptaki her değişiklik tüm kümede bir güncelleme çalıştırır. Bir kümenin grupları ve kümenin kendisi, Terraform onları birlikte planlasa bile birbiri ardına değiştirilir; çünkü platform iki değişikliğin çakışmasını engellemez.
+- en: |-
+    **Labels are applied over the cluster's.** The group starts from the cluster's own labels and `labels` replaces any of the same name. They are never reported back.
+  tr: |-
+    **Etiketler kümeninkilerin üzerine uygulanır.** Grup kümenin kendi etiketleriyle başlar ve `labels` aynı adı taşıyanların yerini alır. Hiçbir zaman geri bildirilmezler.
+- en: |-
+    `create` and `update` default to 45 minutes, `delete` to 30. Adding a group takes a few minutes; the waits are long because a change queues behind any other running on the same cluster.
+  tr: |-
+    `create` ve `update` varsayılan olarak 45 dakika, `delete` 30 dakikadır. Bir grup eklemek birkaç dakika sürer; bekleme süreleri uzundur, çünkü bir değişiklik aynı kümede çalışan diğerlerinin arkasında sıraya girer.
+- en: |-
+    <cluster id>:<node group id>
+  tr: |-
+    <küme kimliği>:<düğüm grubu kimliği>
+- en: |-
+    Everything but `labels` is read back.
+  tr: |-
+    `labels` dışındaki her şey geri okunur.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

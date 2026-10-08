@@ -47,17 +47,9 @@
   tr: |-
     Makineyi bir kez yapılandırın (önerilen)
 - en: |-
-    It asks for the three values, checks them against the API before saving anything, and writes them to your user configuration directory with owner-only permissions. Every project on the machine then works with an empty provider block and no credentials in sight.
-  tr: |-
-    Üç değeri sorar, bir şey kaydetmeden önce onları API'ye karşı doğrular ve yalnızca sahibinin okuyabileceği izinlerle kullanıcı yapılandırma dizininize yazar. Bundan sonra makinedeki her proje boş bir provider bloğuyla ve ortada hiçbir kimlik bilgisi olmadan çalışır.
-- en: |-
     The command is the provider binary itself, so there is nothing extra to install. If it is not on your `PATH`, the error you get from `terraform plan` prints the full path to it.
   tr: |-
     Komut sağlayıcının çalıştırılabilir dosyasının kendisidir, bu yüzden ek bir şey kurmanız gerekmez. `PATH` üzerinde değilse, `terraform plan`'dan aldığınız hata onun tam yolunu yazdırır.
-- en: |-
-    Or let Terraform ask, per project
-  tr: |-
-    Ya da proje başına Terraform sorsun
 - en: |-
     Declare the values as variables with no default and Terraform prompts for them on the first `plan`:
   tr: |-
@@ -206,3 +198,27 @@
     `examples/` in the provider repository holds working configurations for each service — these are the same files used to test the provider against the live platform.
   tr: |-
     Sağlayıcı deposundaki `examples/` her servis için çalışan yapılandırmalar içerir; bunlar sağlayıcıyı canlı platforma karşı test etmek için kullanılan dosyaların aynısıdır.
+- en: |-
+    It asks for the three values, checks them against the API before saving anything, and writes them to your user configuration directory with owner-only permissions. Every configuration on the machine then works with an empty provider block and no credentials in sight -- unless your key reaches more than one project; see below.
+  tr: |-
+    Üç değeri sorar, bir şey kaydetmeden önce API'ye karşı doğrular ve yalnızca sahibinin okuyabileceği izinlerle kullanıcı yapılandırma dizininize yazar. Bundan sonra makinedeki her konfigürasyon boş bir provider bloğuyla ve görünürde hiçbir kimlik bilgisi olmadan çalışır -- anahtarınız birden fazla projeye erişmiyorsa; aşağıya bakın.
+- en: |-
+    Or let Terraform ask, per configuration
+  tr: |-
+    Ya da konfigürasyon başına Terraform sorsun
+- en: |-
+    If your key reaches more than one project
+  tr: |-
+    Anahtarınız birden fazla projeye erişiyorsa
+- en: |-
+    An account can have several projects in a region. The provider then needs to be told which one this configuration manages, and does not start without it: the error lists the projects with their ids, and `configure` asks and prints the line too. Put it in the provider block:
+  tr: |-
+    Bir hesabın bir bölgede birden fazla projesi olabilir. Bu durumda provider'a bu konfigürasyonun hangisini yönettiği söylenmelidir; söylenmezse başlamaz: hata mesajı projeleri id'leriyle listeler, `configure` da sorup satırı gösterir. Onu provider bloğuna yazın:
+- en: |-
+    It goes in the configuration, not in the machine's configuration file, so that each folder can manage its own project. The provider switches the account's selected project to it, and the console shows that project too afterwards.
+  tr: |-
+    Makinenin yapılandırma dosyasına değil konfigürasyona yazılır; böylece her klasör kendi projesini yönetebilir. Provider hesabın seçili projesini buna geçirir ve konsol da sonrasında bu projeyi gösterir.
+- en: |-
+    project_id = "..." # only when your key reaches more than one project
+  tr: |-
+    project_id = "..." # yalnızca anahtarınız birden fazla projeye erişiyorsa

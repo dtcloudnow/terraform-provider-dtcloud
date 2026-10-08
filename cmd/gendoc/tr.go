@@ -36,6 +36,7 @@ var trUI = map[string]string{
 	"Networking": "Ağ",
 	"Storage":    "Depolama",
 	"Images":     "İmajlar",
+	"Kubernetes": "Kubernetes",
 	"Access":     "Erişim",
 	"Account":    "Hesap",
 	"Other":      "Diğer",

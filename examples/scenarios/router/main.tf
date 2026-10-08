@@ -14,7 +14,16 @@ terraform {
 #   export DTCLOUD_REGION_ID=<region/server id>
 #
 # Or run `terraform-provider-dtcloud configure` once and drop them all.
-provider "dtcloud" {}
+# Required when the key reaches more than one project in the region; the
+# provider's error lists them. Pass it with -var or in terraform.tfvars.
+variable "project_id" {
+  type    = string
+  default = null
+}
+
+provider "dtcloud" {
+  project_id = var.project_id
+}
 
 # There is no way to ask the platform which network is the external one: the
 # network list carries no such flag, and a region can hold several physical

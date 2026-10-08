@@ -58,6 +58,7 @@ resource "dtcloud_lb_listener" "https" {
 - `id` (String) The ID of this resource.
 - `listener_id` (String) ID of the listener on its own, without the load balancer prefix.
 - `operating_status` (String) Operating status.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `provisioning_status` (String) Provisioning status.
 - `updated_at` (String) Last-update timestamp as reported by the API.
 

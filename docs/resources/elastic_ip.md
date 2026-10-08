@@ -59,6 +59,7 @@ you do not -- and `dtctl router externals` prints the same thing.
 - `device_owner` (String) What kind of thing is behind the port, as the platform labels it, e.g. `compute:nova` for a VM. Empty when the address is not associated.
 - `id` (String) The ID of this resource.
 - `ip_address` (String) The public address that was allocated. This is the value to hand out.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `router_id` (String) ID of the router carrying the traffic, filled in once the address is associated.
 - `status` (String) `ACTIVE` when the address is associated, `DOWN` when it is not. `DOWN` is a resting state, not a fault.
 - `updated_at` (String) When the address was last changed, in RFC 3339 format.

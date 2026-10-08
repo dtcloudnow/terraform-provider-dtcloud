@@ -134,3 +134,7 @@
     `create` defaults to 30 minutes, `update` to 15 and `delete` to 20. Creating, updating and deleting are all asynchronous: the API answers at once and the provider polls until the load balancer settles.
   tr: |-
     `create` varsayılan olarak 30 dakika, `update` 15 ve `delete` 20 dakikadır. Oluşturma, güncelleme ve silme eşzamansızdır: API hemen yanıt verir, sağlayıcı yük dengeleyici kararlı duruma gelene kadar yoklar.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

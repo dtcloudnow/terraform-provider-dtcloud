@@ -53,6 +53,7 @@ resource "dtcloud_lb_pool" "web" {
 - `name` (String) Name assigned by the platform.
 - `operating_status` (String) Operating status.
 - `pool_id` (String) ID of the pool on its own, without the load balancer prefix.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `provisioning_status` (String) Provisioning status.
 - `updated_at` (String) Last-update timestamp as reported by the API.
 

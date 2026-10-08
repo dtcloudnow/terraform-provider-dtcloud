@@ -98,3 +98,7 @@
     `compute_server_id` is recovered indirectly: the candidate lookup lists every machine with a port on the network along with its addresses, and the member's address is known. That costs two extra calls and happens on import only.
   tr: |-
     `compute_server_id` dolaylı olarak geri getirilir: aday araması, ağda portu olan her makineyi adresleriyle birlikte listeler ve üyenin adresi bilinir. Bu iki ek çağrıya mal olur ve yalnızca içe aktarmada yapılır.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
