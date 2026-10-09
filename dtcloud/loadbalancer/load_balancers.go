@@ -10,6 +10,7 @@ package loadbalancer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -149,6 +150,31 @@ func waitForLB(ctx context.Context, client *dtgo.Client, lbID string, timeout ti
 	}
 	_, err := stateConf.WaitForStateContext(ctx)
 	return err
+}
+
+// lbMissing reports, in one read, that the load balancer no longer exists. A
+// delete asks first: waitForLB only concludes a load balancer is gone after a
+// run of empty reads, which costs minutes, and a delete working from stale
+// state would pay that for the load balancer and every child of it.
+func lbMissing(ctx context.Context, client *dtgo.Client, lbID string) (bool, error) {
+	details, _, err := client.LoadBalancer.GetLoadBalancerDetails(ctx, lbID, nil)
+	if dterr.IsNotFound(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return details.ID == "", nil
+}
+
+// lbGone reports that a wait on a load balancer ended because it no longer
+// exists. waitForLB reads a not-found load balancer as "no answer yet", so once
+// it is gone the wait gives up with retry.NotFoundError rather than a not-found
+// error from the API. A delete takes that to mean there is nothing left to do:
+// the load balancer went, and its children with it.
+func lbGone(err error) bool {
+	var notFound *retry.NotFoundError
+	return errors.As(err, &notFound)
 }
 
 // waitForLBGone blocks until the load balancer stops resolving, so destroy does
@@ -372,6 +398,23 @@ func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout 
 		return err
 	}
 	return retryBusy(ctx, timeout, do)
+}
+
+// deleteChild is mutateChild for a delete. A load balancer that is already gone
+// has taken its children with it, so gone reports that there is nothing left to
+// delete, whether that was seen before the call or while waiting for it.
+func deleteChild(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, do func() error) (gone bool, err error) {
+	missing, err := lbMissing(ctx, client, lbID)
+	if err != nil {
+		return false, err
+	}
+	if missing {
+		return true, nil
+	}
+	if err := mutateChild(ctx, client, lbID, timeout, do); err != nil {
+		return lbGone(err), err
+	}
+	return false, nil
 }
 
 // retryBusy repeats do while the platform answers that the load balancer is

@@ -8,13 +8,36 @@ default: build
 build: fmtcheck
 	go install
 
+# The offline suites: unit tests and the TestOffline* tests against fake APIs.
+# The real-API tests in the same packages skip themselves without TF_ACC.
 test:
-	go test ./... -timeout=120s
+	go test ./... -timeout=30m
 
-# Real API acceptance tests. Requires DTCLOUD_ACCESS_KEY / DTCLOUD_SECRET_KEY /
-# DTCLOUD_API_URL / DTCLOUD_REGION_ID to be set.
+# Real API acceptance tests: they create and delete real resources. They need
+# DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_API_URL, DTCLOUD_REGION_ID and
+# DTCLOUD_TEST_PROJECT_ID, and work only in that project: the provider is pointed
+# at it, and a DTCLOUD_PROJECT_ID naming another one stops the run. Narrow a run
+# with PKG and TESTS, e.g.
+#
+#   make testacc PKG=network TESTS=TestAccDtcloudNetwork_basic
+#
+# and follow every run with `make sweep`.
+#
+# TF_ACC_PROVIDER_NAMESPACE gives the provider under test the address it is
+# published under, so state written by a released version is recognised as
+# its own.
+ACCTEST_PARALLELISM ?= 4
+ACCTEST_TIMEOUT ?= 240m
+
 testacc:
-	TF_ACC=1 go test -v ./dtcloud/... -timeout 120m
+	TF_ACC=1 TF_ACC_PROVIDER_NAMESPACE=dtcloudnow go test ./$(if $(PKG),dtcloud/$(PKG),dtcloud/...) -v -count=1 \
+		-run '$(or $(TESTS),^TestAcc)' -parallel $(ACCTEST_PARALLELISM) -timeout $(ACCTEST_TIMEOUT) $(TESTARGS)
+
+# Deletes what acceptance runs left behind: everything named tf-acc-test-* in
+# the test project. SWEEPARGS=-sweep-run=dtcloud_network sweeps one type.
+sweep:
+	@echo "WARNING: this deletes every resource named tf-acc-test-* in the test project."
+	go test ./dtcloud/sweep -v -count=1 -sweep=$(DTCLOUD_REGION_ID) $(SWEEPARGS) -timeout 60m
 
 fmt:
 	gofmt -w .
@@ -79,4 +102,4 @@ docusaurus:
 .PHONY: docs_all
 docs_all: docs docs_validate docs_i18n_check docusaurus
 
-.PHONY: default build test testacc fmt fmtcheck vet
+.PHONY: default build test testacc sweep fmt fmtcheck vet

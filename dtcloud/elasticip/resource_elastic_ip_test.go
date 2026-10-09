@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // association renders the resource with whatever port block is passed in, so the
@@ -30,10 +30,10 @@ data "dtcloud_elastic_ips" "all" {
 `, extra)
 }
 
-// TestAccDtcloudElasticIP_lifecycle drives allocate → associate → move →
+// TestOfflineDtcloudElasticIP_lifecycle drives allocate → associate → move →
 // disassociate → release. Throughout, the address must never change: the address
 // is the whole point of the resource.
-func TestAccDtcloudElasticIP_lifecycle(t *testing.T) {
+func TestOfflineDtcloudElasticIP_lifecycle(t *testing.T) {
 	api := newFakeElasticIPAPI().
 		withPort("port-web", "vm-web", "web-01", "VM", "10.0.0.11").
 		withPort("port-api", "vm-api", "api-01", "VM", "10.0.0.12")
@@ -164,9 +164,9 @@ func checkAddressSurvived(address, id *string) resource.TestCheckFunc {
 	}
 }
 
-// TestAccDtcloudElasticIP_associatedAtCreate covers allocating and associating
+// TestOfflineDtcloudElasticIP_associatedAtCreate covers allocating and associating
 // in one call, which skips the update path entirely.
-func TestAccDtcloudElasticIP_associatedAtCreate(t *testing.T) {
+func TestOfflineDtcloudElasticIP_associatedAtCreate(t *testing.T) {
 	api := newFakeElasticIPAPI().withPort("port-lb", "lb-1", "public-lb", "LB", "10.0.0.50")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -217,10 +217,10 @@ data "dtcloud_elastic_ips" "attached" {
 	})
 }
 
-// TestAccDtcloudElasticIP_unusedFilter covers what the plural data source is
+// TestOfflineDtcloudElasticIP_unusedFilter covers what the plural data source is
 // really for: which allocated addresses nothing is using. An idle address still
 // costs quota and still bills.
-func TestAccDtcloudElasticIP_unusedFilter(t *testing.T) {
+func TestOfflineDtcloudElasticIP_unusedFilter(t *testing.T) {
 	api := newFakeElasticIPAPI().withPort("port-web", "vm-web", "web-01", "VM", "10.0.0.11")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -265,9 +265,9 @@ data "dtcloud_elastic_ips" "none_attached" {
 	})
 }
 
-// TestAccDtcloudElasticIP_fixedIPNeedsPort pins the one plan-time rule: on its
+// TestOfflineDtcloudElasticIP_fixedIPNeedsPort pins the one plan-time rule: on its
 // own a fixed address is accepted and ignored, the worst of the outcomes.
-func TestAccDtcloudElasticIP_fixedIPNeedsPort(t *testing.T) {
+func TestOfflineDtcloudElasticIP_fixedIPNeedsPort(t *testing.T) {
 	api := newFakeElasticIPAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -288,12 +288,12 @@ resource "dtcloud_elastic_ip" "bad" {
 	})
 }
 
-// TestAccDtcloudElasticIP_multiAddressPort covers a refusal that only shows up
+// TestOfflineDtcloudElasticIP_multiAddressPort covers a refusal that only shows up
 // on real infrastructure: a port carrying more than one IPv4 address will not
 // take a floating IP unless the request says which address to map to. The
 // provider cannot pre-empt it — a port's addresses are not knowable at plan
 // time — so what this pins is that supplying fixed_ip_address resolves it.
-func TestAccDtcloudElasticIP_multiAddressPort(t *testing.T) {
+func TestOfflineDtcloudElasticIP_multiAddressPort(t *testing.T) {
 	api := newFakeElasticIPAPI().withMultiIPPort("port-many", "vm-many", "many-01", "193.168.1.25")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -327,10 +327,10 @@ resource "dtcloud_elastic_ip" "good" {
 	})
 }
 
-// TestAccDtcloudElasticIP_releasedOutside covers an address someone released in
+// TestOfflineDtcloudElasticIP_releasedOutside covers an address someone released in
 // the panel. The 404 carries no numeric code anywhere, so dterr.IsNotFound has
 // only the message text to go on.
-func TestAccDtcloudElasticIP_releasedOutside(t *testing.T) {
+func TestOfflineDtcloudElasticIP_releasedOutside(t *testing.T) {
 	api := newFakeElasticIPAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -366,10 +366,10 @@ resource "dtcloud_elastic_ip" "test" {
 	})
 }
 
-// TestAccDtcloudElasticIP_quotaExhausted checks that the platform's refusal
+// TestOfflineDtcloudElasticIP_quotaExhausted checks that the platform's refusal
 // reaches the user rather than being swallowed. Floating IPs are quota-managed
 // and billed, so this is a refusal people will actually meet.
-func TestAccDtcloudElasticIP_quotaExhausted(t *testing.T) {
+func TestOfflineDtcloudElasticIP_quotaExhausted(t *testing.T) {
 	api := newFakeElasticIPAPI()
 	api.failCreate = true
 	server := httptest.NewServer(api)

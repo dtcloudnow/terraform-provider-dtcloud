@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // The three rules exercise three different shapes on the wire:
@@ -68,10 +68,10 @@ func rulesConfig(endpoint, extra string) string {
 	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(rulesConfigTemplate, extra)
 }
 
-// TestAccDtcloudSecurityGroupRule_lifecycle pins that removing one rule leaves
+// TestOfflineDtcloudSecurityGroupRule_lifecycle pins that removing one rule leaves
 // the group and every other rule alone. It remembers the surviving ids across
 // the step: a rule that had been recreated would come back with a new one.
-func TestAccDtcloudSecurityGroupRule_lifecycle(t *testing.T) {
+func TestOfflineDtcloudSecurityGroupRule_lifecycle(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -193,10 +193,10 @@ func TestAccDtcloudSecurityGroupRule_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSecurityGroupRule_planTimeRules pins the four things rejected
+// TestOfflineDtcloudSecurityGroupRule_planTimeRules pins the four things rejected
 // before anything is sent, each of which the platform would otherwise refuse
 // mid-apply, after the plan had looked fine.
-func TestAccDtcloudSecurityGroupRule_planTimeRules(t *testing.T) {
+func TestOfflineDtcloudSecurityGroupRule_planTimeRules(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -263,11 +263,11 @@ resource "dtcloud_security_group_rule" "bad" {
 	})
 }
 
-// TestAccDtcloudSecurityGroupRule_icmpPortRangeIsNotComparedAsPorts guards a
+// TestOfflineDtcloudSecurityGroupRule_icmpPortRangeIsNotComparedAsPorts guards a
 // rule that is easy to get wrong later: for ICMP the two port fields are the
 // message type and code, so a code below the type is ordinary — type 8 code 0
 // is a ping. The min <= max check is therefore restricted to tcp and udp.
-func TestAccDtcloudSecurityGroupRule_icmpTypeCodeOrder(t *testing.T) {
+func TestOfflineDtcloudSecurityGroupRule_icmpTypeCodeOrder(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -299,9 +299,9 @@ resource "dtcloud_security_group_rule" "echo" {
 	})
 }
 
-// TestAccDtcloudSecurityGroupRule_duplicate covers the platform's own refusal,
+// TestOfflineDtcloudSecurityGroupRule_duplicate covers the platform's own refusal,
 // which the provider cannot anticipate at plan time and passes through.
-func TestAccDtcloudSecurityGroupRule_duplicate(t *testing.T) {
+func TestOfflineDtcloudSecurityGroupRule_duplicate(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -341,9 +341,9 @@ resource "dtcloud_security_group_rule" "b" {
 	})
 }
 
-// TestAccDtcloudSecurityGroupRule_badImportID checks a malformed composite id is
+// TestOfflineDtcloudSecurityGroupRule_badImportID checks a malformed composite id is
 // rejected with a message saying what the right shape is.
-func TestAccDtcloudSecurityGroupRule_badImportID(t *testing.T) {
+func TestOfflineDtcloudSecurityGroupRule_badImportID(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

@@ -30,6 +30,8 @@ description: |-
 that project. Outputting it in a configuration that manages more than a handful of resources makes a
 misconfigured credential obvious rather than surprising.
 
-* **Changing the active project is not exposed.** The API has an endpoint for it, but it switches the
-  caller's session rather than any infrastructure, so driving it from Terraform would silently move
-  where every other call lands.
+* **Choosing the project is the provider's `project_id`.** It is required when the key reaches more
+  than one project in the region, settled once when the provider is configured, and the run stops if
+  the selection moves after that; see "Projects" on the provider page. This data source only reports.
+* **The list is per region.** It holds the projects the key reaches in the provider's region; the id
+  of one of them is what `project_id` takes.

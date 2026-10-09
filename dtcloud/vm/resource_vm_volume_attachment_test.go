@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccDtcloudVMVolumeAttachment covers attach → read → import → detach, and
+// TestOfflineDtcloudVMVolumeAttachment covers attach → read → import → detach, and
 // checks the attachment shows up on the VM's own volume list.
-func TestAccDtcloudVMVolumeAttachment(t *testing.T) {
+func TestOfflineDtcloudVMVolumeAttachment(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -74,10 +74,10 @@ resource "dtcloud_vm_volume_attachment" "data" {
 	})
 }
 
-// TestAccDtcloudVMNetworkInterface covers attach → read → in-place update of the
+// TestOfflineDtcloudVMNetworkInterface covers attach → read → in-place update of the
 // security groups → import → detach.
 
-// TestAccDtcloudVMVolumeAttachment_detachRevertIsReported is the rule that a
+// TestOfflineDtcloudVMVolumeAttachment_detachRevertIsReported is the rule that a
 // refused detach is reported as a refusal.
 //
 // A detach is accepted with 202 and finished by the guest. When the guest will
@@ -90,7 +90,7 @@ resource "dtcloud_vm_volume_attachment" "data" {
 // The fake reverts exactly one detach, so the retry that follows this error
 // behaves like the retry after an operator unmounts the filesystem — and the
 // test framework's own cleanup can finish.
-func TestAccDtcloudVMVolumeAttachment_detachRevertIsReported(t *testing.T) {
+func TestOfflineDtcloudVMVolumeAttachment_detachRevertIsReported(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

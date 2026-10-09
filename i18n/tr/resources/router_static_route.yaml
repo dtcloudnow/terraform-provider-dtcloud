@@ -50,3 +50,7 @@
     `create`, `update` and `delete` each default to 10 minutes. None returns until the router's route list shows the result — the new route listed, the old one gone: reading the value back is the only honest confirmation available, because the platform acknowledges these writes before applying them, and answers a change to a route it does not have with success.
   tr: |-
     `create`, `update` ve `delete` varsayılan olarak 10'ar dakikadır. Hiçbiri, yönlendiricinin route listesi sonucu gösterene kadar dönmez — yeni route listelenmiş, eskisi gitmiş olmalıdır. Değeri geri okumak mevcut tek dürüst doğrulamadır; çünkü platform bu yazmaları uygulamadan önce onaylar ve sahip olmadığı bir route'u değiştirme isteğini başarıyla yanıtlar.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

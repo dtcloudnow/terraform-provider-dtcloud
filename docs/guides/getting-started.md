@@ -44,13 +44,14 @@ terraform-provider-dtcloud configure
 ```
 
 It asks for the three values, checks them against the API before saving anything, and writes
-them to your user configuration directory with owner-only permissions. Every project on the
-machine then works with an empty provider block and no credentials in sight.
+them to your user configuration directory with owner-only permissions. Every configuration on
+the machine then works with an empty provider block and no credentials in sight -- unless your key
+reaches more than one project; see below.
 
 The command is the provider binary itself, so there is nothing extra to install. If it is not
 on your `PATH`, the error you get from `terraform plan` prints the full path to it.
 
-### Or let Terraform ask, per project
+### Or let Terraform ask, per configuration
 
 Declare the values as variables with no default and Terraform prompts for them on the first
 `plan`:
@@ -98,6 +99,22 @@ export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1"
 
 These override the configuration file, so a build agent never picks up a developer's account.
 
+### If your key reaches more than one project
+
+An account can have several projects in a region. The provider then needs to be told which one
+this configuration manages, and does not start without it: the error lists the projects with
+their ids, and `configure` asks and prints the line too. Put it in the provider block:
+
+```hcl
+provider "dtcloud" {
+  project_id = "c2d8816ff3a243ed88ae069cd70de889"
+}
+```
+
+It goes in the configuration, not in the machine's configuration file, so that each folder can
+manage its own project. The provider switches the account's selected project to it, and the
+console shows that project too afterwards.
+
 ~> **Keep credentials out of your `.tf` files.** Anything written there goes into version
 control, and `terraform.tfstate` is not encrypted either. Any of the three ways above keeps
 both clean.
@@ -140,7 +157,9 @@ terraform {
   }
 }
 
-provider "dtcloud" {}
+provider "dtcloud" {
+  # project_id = "..."   # only when your key reaches more than one project
+}
 
 resource "dtcloud_ssh_key" "mine" {
   name       = "my-key"

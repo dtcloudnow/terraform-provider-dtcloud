@@ -73,6 +73,7 @@ plan-time error.
 - `members_state` (List of String) Operating state of each member.
 - `members_total` (Number) Total number of members across all pools.
 - `network` (List of Object) The network the load balancer's VIP sits on. (see [below for nested schema](#nestedatt--network))
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `status` (String) Provisioning status, e.g. ACTIVE or ERROR.
 
 <a id="nestedblock--timeouts"></a>

@@ -3,10 +3,11 @@ package project_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 // fakeProjectAPI stands in for the /openstack/projects routes.
@@ -54,7 +55,7 @@ func fakeProjectAPI(t *testing.T) http.Handler {
 	})
 }
 
-func TestAccDtcloudProjects(t *testing.T) {
+func TestOfflineDtcloudProjects(t *testing.T) {
 	server := httptest.NewServer(fakeProjectAPI(t))
 	defer server.Close()
 
@@ -62,7 +63,9 @@ func TestAccDtcloudProjects(t *testing.T) {
 		ProviderFactories: acctest.ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: acctest.ProviderConfig(server.URL) + `
+				// The key reaches two projects, so project_id is required; proj-2 is
+				// already selected, so nothing is switched.
+				Config: strings.Replace(acctest.ProviderConfig(server.URL), `region_id    = "1"`, "region_id    = \"1\"\n  project_id   = \"proj-2\"", 1) + `
 data "dtcloud_projects" "all" {}
 
 data "dtcloud_project_quotas" "stg" {

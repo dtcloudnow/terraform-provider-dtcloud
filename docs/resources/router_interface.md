@@ -53,6 +53,7 @@ nothing in between, so every argument replaces the attachment.
 - `id` (String) The ID of this resource.
 - `network_name` (String) Name of the attached network.
 - `port_id` (String) ID of the port the platform created for this interface.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `status` (String) Status of the interface's port.
 - `subnet_id` (String) ID of the subnet the interface's address came from.
 

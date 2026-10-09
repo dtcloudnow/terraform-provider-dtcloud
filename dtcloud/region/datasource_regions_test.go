@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 // The `metadata` block is the point of this fake. dt-go's typed response drops
@@ -39,7 +39,7 @@ func fakeRegionAPI() http.Handler {
 	})
 }
 
-func TestAccDtcloudRegions(t *testing.T) {
+func TestOfflineDtcloudRegions(t *testing.T) {
 	server := httptest.NewServer(fakeRegionAPI())
 	defer server.Close()
 

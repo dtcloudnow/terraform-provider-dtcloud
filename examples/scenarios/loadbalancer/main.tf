@@ -13,7 +13,16 @@ terraform {
 #   export DTCLOUD_API_URL=https://console.dt.net.tr/api/v1
 #
 # Or run `terraform-provider-dtcloud configure` once and drop them all.
-provider "dtcloud" {}
+# Required when the key reaches more than one project in the region; the
+# provider's error lists them. Pass it with -var or in terraform.tfvars.
+variable "project_id" {
+  type    = string
+  default = null
+}
+
+provider "dtcloud" {
+  project_id = var.project_id
+}
 
 variable "network_id" {
   type        = string

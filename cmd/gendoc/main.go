@@ -45,6 +45,7 @@ var subcategoryOrder = []string{
 	"Networking",
 	"Storage",
 	"Images",
+	"Kubernetes",
 	"Access",
 	"Account",
 	"Other",

@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// TestAccDtcloudVMs exercises the plural data source and its filters.
-func TestAccDtcloudVMs(t *testing.T) {
+// TestOfflineDtcloudVMs exercises the plural data source and its filters.
+func TestOfflineDtcloudVMs(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

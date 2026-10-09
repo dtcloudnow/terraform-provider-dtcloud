@@ -57,6 +57,7 @@ id has no such dependency, and deleting it fails while something still uses it.
 - `id` (String) The ID of this resource.
 - `inbound_rule` (List of Object) Inbound rules as the platform displays them. Read-only; manage rules with dtcloud_security_group_rule. (see [below for nested schema](#nestedatt--inbound_rule))
 - `outbound_rule` (List of Object) Outbound rules as the platform displays them. A new group starts with two, added by the platform: allow-all IPv4 and IPv6 egress. (see [below for nested schema](#nestedatt--outbound_rule))
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`

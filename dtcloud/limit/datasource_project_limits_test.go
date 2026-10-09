@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 // The response is a flat object: an id plus one number per quota. -1 means
@@ -33,7 +33,7 @@ func fakeLimitAPI() http.Handler {
 	})
 }
 
-func TestAccDtcloudProjectLimits(t *testing.T) {
+func TestOfflineDtcloudProjectLimits(t *testing.T) {
 	server := httptest.NewServer(fakeLimitAPI())
 	defer server.Close()
 

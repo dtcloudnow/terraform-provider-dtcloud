@@ -35,6 +35,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		accessKey  = fs.String("access-key", "", "API access key. Prompted for when omitted.")
 		secretKey  = fs.String("secret-key", "", "API secret key. Prompted for when omitted.")
 		regionID   = fs.String("region-id", "", "Region id, sent as serverId on every call. Prompted for when omitted.")
+		projectID  = fs.String("project-id", "", "Project to work in, for a key that reaches more than one in the region. Asked for when omitted and there is a choice. Checked, then shown as the provider block line to add: it is not written to the file, because it belongs to each Terraform configuration.")
 		endpoint   = fs.String("api-url", "", "Base URL of the API, ending in /api/v1. Left empty the SDK's default is used, which is production -- pass this for any other environment. Whichever is used is written to the file.")
 		profile    = fs.String("profile", "", "Write these settings as a named profile instead of the single-account form.")
 		configFile = fs.String("config-file", "", "Where to write. Defaults to the provider's own configuration path.")
@@ -47,6 +48,10 @@ Writes the credentials the provider reads, so that a Terraform configuration can
 say only:
 
     provider "dtcloud" {}
+
+When the key reaches more than one project in the region, it asks which one and
+prints the project_id line to add to that block; the project is not saved here,
+because it belongs to each configuration.
 
 Run it with no flags to be prompted, or pass them all to script it.
 
@@ -103,6 +108,8 @@ Run it with no flags to be prompted, or pass them all to script it.
 	// wrong region, is otherwise discovered much later and looks like a broken
 	// provider rather than a typo.
 	used, verifyErr := verify(*accessKey, *secretKey, *endpoint, *regionID)
+	// Unchecked until the credentials verify; then it is checked, or asked for.
+	project := chosenProject{ID: *projectID}
 	if verifyErr != nil {
 		if !*force {
 			fmt.Fprintf(stderr, "\nThose credentials were rejected: %s\n", verifyErr)
@@ -112,6 +119,15 @@ Run it with no flags to be prompted, or pass them all to script it.
 		fmt.Fprintf(stdout, "\nWarning: those credentials were rejected (%s), saving anyway because -force was given.\n", verifyErr)
 	} else {
 		fmt.Fprintln(stdout, "\nCredentials verified.")
+		// A key can reach several projects in a region, and the provider then needs
+		// to be told which one. That is asked here so the answer is checked, but it
+		// is not saved: see the -project-id flag.
+		chosen, err := chooseProject(in, stdout, *accessKey, *secretKey, used, *regionID, *projectID)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %s\n", err)
+			return 1
+		}
+		project = chosen
 	}
 
 	if err := write(path, *profile, *accessKey, *secretKey, used, *regionID); err != nil {
@@ -120,11 +136,43 @@ Run it with no flags to be prompted, or pass them all to script it.
 	}
 
 	fmt.Fprintf(stdout, "Written to %s (owner-readable only).\n\n", path)
-	fmt.Fprint(stdout, "Your Terraform configuration now needs nothing but:\n\n    provider \"dtcloud\" {}\n\n")
-	if *profile != "" {
-		fmt.Fprintf(stdout, "Select this profile with:\n\n    provider \"dtcloud\" {\n      profile = %q\n    }\n\n", *profile)
-	}
+	fmt.Fprint(stdout, providerBlockAdvice(*profile, project))
 	return 0
+}
+
+// providerBlockAdvice is what a configuration's provider block needs after the
+// file is written: nothing, the profile, the project, or both. The project is
+// shown rather than saved: it belongs to each configuration, so that two of them
+// on this machine can work in two projects.
+func providerBlockAdvice(profile string, project chosenProject) string {
+	var lines []string
+	if profile != "" {
+		lines = append(lines, fmt.Sprintf("      profile    = %q", profile))
+	}
+	if project.ID != "" {
+		line := fmt.Sprintf("      project_id = %q", project.ID)
+		if project.Name != "" {
+			line += "   # " + project.Name
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return "Your Terraform configuration now needs nothing but:\n\n    provider \"dtcloud\" {}\n\n"
+	}
+	var b strings.Builder
+	if project.ID != "" {
+		b.WriteString("The project is not saved in the file: it belongs to your Terraform configuration, so that\n" +
+			"each configuration on this machine can work in its own. Put it in the provider block of every\n" +
+			"configuration that works in it:\n\n")
+	} else {
+		b.WriteString("Select this profile with:\n\n")
+	}
+	b.WriteString("    provider \"dtcloud\" {\n")
+	for _, l := range lines {
+		b.WriteString(l + "\n")
+	}
+	b.WriteString("    }\n\n")
+	return b.String()
 }
 
 // prompt reads one value, echoing a star per character when the value is secret
@@ -226,6 +274,61 @@ func verify(accessKey, secretKey, endpoint, regionID string) (string, error) {
 
 	_, _, err = client.SecurityGroup.ListSecurityGroups(context.Background(), nil)
 	return used, err
+}
+
+// chosenProject is the project configure settled on; empty when there was no
+// choice to make.
+type chosenProject struct{ ID, Name string }
+
+// chooseProject settles which project the provider block should name. A flag
+// value is checked against the projects the key reaches; with one project there
+// is nothing to choose; with several, the user picks.
+func chooseProject(in *bufio.Reader, out io.Writer, accessKey, secretKey, endpoint, regionID, flagValue string) (chosenProject, error) {
+	client, err := dtgo.New(http.DefaultClient, dtgo.SetApiKey(accessKey, secretKey), dtgo.SetBaseURL(endpoint))
+	if err != nil {
+		return chosenProject{}, err
+	}
+	client.ServerId = regionID
+	resp, _, err := client.Project.ListProjects(context.Background(), nil)
+	if err != nil {
+		if flagValue != "" {
+			return chosenProject{}, fmt.Errorf("could not list the projects to check -project-id: %w", err)
+		}
+		fmt.Fprintf(out, "Could not list the projects (%s). If the key reaches more than one, set project_id in the provider block.\n", err)
+		return chosenProject{}, nil
+	}
+
+	if flagValue != "" {
+		for _, p := range resp.Projects {
+			if p.ID == flagValue {
+				return chosenProject{ID: p.ID, Name: p.Name}, nil
+			}
+		}
+		return chosenProject{}, fmt.Errorf("-project-id %q is not one of the projects this key reaches in region %s", flagValue, regionID)
+	}
+	if len(resp.Projects) < 2 {
+		return chosenProject{}, nil
+	}
+
+	fmt.Fprintf(out, "\nThis key reaches %d projects in region %s:\n", len(resp.Projects), regionID)
+	for i, p := range resp.Projects {
+		marker := ""
+		if p.ID == resp.LastProjectID {
+			marker = "   (selected now)"
+		}
+		fmt.Fprintf(out, "  %d) %s  %s%s\n", i+1, p.Name, p.ID, marker)
+	}
+	for {
+		answer, err := prompt(in, out, fmt.Sprintf("Project to work in [1-%d]", len(resp.Projects)), false)
+		if err != nil {
+			return chosenProject{}, err
+		}
+		var n int
+		if _, err := fmt.Sscan(answer, &n); err == nil && n >= 1 && n <= len(resp.Projects) {
+			return chosenProject{ID: resp.Projects[n-1].ID, Name: resp.Projects[n-1].Name}, nil
+		}
+		fmt.Fprintf(out, "Enter a number between 1 and %d.\n", len(resp.Projects))
+	}
 }
 
 // endpointHint turns a rejected key into the question worth asking first. The

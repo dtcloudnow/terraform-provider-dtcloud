@@ -94,3 +94,7 @@
     `name`, `os_distro`, `min_disk`, `visibility` and `uefi` are read back. `source_volume_id`, `source_snapshot_id`, `disk_format` and `container_format` are not reported by any endpoint, so they are empty after an import. They force a new image, so the first plan proposes to rebuild it even when the configuration matches. To keep the imported image, ignore them:
   tr: |-
     `name`, `os_distro`, `min_disk`, `visibility` ve `uefi` geri okunur. `source_volume_id`, `source_snapshot_id`, `disk_format` ve `container_format` hiçbir uç nokta tarafından bildirilmediği için import'tan sonra boştur. Bunlar yeni imaj gerektirdiğinden, yapılandırma eşleşse bile ilk plan imajı yeniden oluşturmayı önerir. Import edilen imajı korumak için bunları yok sayın:
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

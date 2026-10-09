@@ -7,6 +7,7 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/elasticip"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/flavor"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/image"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/kubernetes"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/limit"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/loadbalancer"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/network"
@@ -50,6 +51,17 @@ func Provider() *schema.Provider {
 				Optional:    true,
 				DefaultFunc: schema.EnvDefaultFunc("DTCLOUD_REGION_ID", nil),
 				Description: "Region / server id, sent as the serverId query parameter on every request.",
+			},
+			"project_id": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				DefaultFunc: schema.EnvDefaultFunc("DTCLOUD_PROJECT_ID", nil),
+				Description: "Project to work in. Required when the key reaches more than one project in the region: the " +
+					"provider then refuses to start without it, and its error lists the projects with their ids. " +
+					"The API keeps one selected project per user, the same one the console shows, so the provider switches that " +
+					"selection to this project when it is configured. With a single project it can be left out. " +
+					"Read from here or `DTCLOUD_PROJECT_ID`, never from the configuration file: the project belongs to " +
+					"the configuration, so that each configuration on a machine can work in its own.",
 			},
 
 			// Anything the four settings above leave empty is taken from a
@@ -111,6 +123,11 @@ func Provider() *schema.Provider {
 			"dtcloud_images":         image.DataSourceDtcloudImages(),
 			"dtcloud_image_versions": image.DataSourceDtcloudImageVersions(),
 
+			"dtcloud_kubernetes_versions":   kubernetes.DataSourceDtcloudKubernetesVersions(),
+			"dtcloud_kubernetes_cluster":    kubernetes.DataSourceDtcloudKubernetesCluster(),
+			"dtcloud_kubernetes_clusters":   kubernetes.DataSourceDtcloudKubernetesClusters(),
+			"dtcloud_kubernetes_kubeconfig": kubernetes.DataSourceDtcloudKubernetesKubeconfig(),
+
 			"dtcloud_flavors":        flavor.DataSourceDtcloudFlavors(),
 			"dtcloud_regions":        region.DataSourceDtcloudRegions(),
 			"dtcloud_projects":       project.DataSourceDtcloudProjects(),
@@ -146,12 +163,18 @@ func Provider() *schema.Provider {
 			"dtcloud_lb_balancing_pool": loadbalancer.ResourceDtcloudLBBalancingPool(),
 
 			"dtcloud_image": image.ResourceDtcloudImage(),
+
+			"dtcloud_kubernetes_cluster":    kubernetes.ResourceDtcloudKubernetesCluster(),
+			"dtcloud_kubernetes_node_group": kubernetes.ResourceDtcloudKubernetesNodeGroup(),
 		},
 	}
 
 	p.ConfigureContextFunc = func(ctx context.Context, d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 		return providerConfigure(d)
 	}
+
+	// Every resource records its project; see project_scope.go.
+	scopeToProject(p)
 
 	// The docs are generated from this schema; see schema_docs.go.
 	annotateForceNew(p)
@@ -165,6 +188,7 @@ func providerConfigure(d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 		SecretKey:   d.Get("secret_key").(string),
 		APIEndpoint: d.Get("api_endpoint").(string),
 		RegionID:    d.Get("region_id").(string),
+		ProjectID:   d.Get("project_id").(string),
 		ConfigFile:  d.Get("config_file").(string),
 		Profile:     d.Get("profile").(string),
 	}
@@ -183,6 +207,13 @@ func providerConfigure(d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 	}
 	if err != nil {
 		return nil, append(diags, diag.FromErr(err)...)
+	}
+	for _, w := range client.ProjectWarnings {
+		diags = append(diags, diag.Diagnostic{
+			Severity: diag.Warning,
+			Summary:  "dtcloud project",
+			Detail:   w,
+		})
 	}
 	return client, diags
 }

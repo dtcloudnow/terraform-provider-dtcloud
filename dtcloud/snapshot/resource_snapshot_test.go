@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // checkTerraformOwnedGone asserts everything this provider created is gone.
@@ -73,10 +73,10 @@ resource "dtcloud_snapshot" "test" {
 `, name, volumeID, desc)
 }
 
-// TestAccDtcloudSnapshot_lifecycle drives create → read → re-plan → in-place
+// TestOfflineDtcloudSnapshot_lifecycle drives create → read → re-plan → in-place
 // rename → import → destroy. Create is two steps: the endpoint accepts no
 // description, so one arrives by a follow-up update.
-func TestAccDtcloudSnapshot_lifecycle(t *testing.T) {
+func TestOfflineDtcloudSnapshot_lifecycle(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -166,10 +166,10 @@ func TestAccDtcloudSnapshot_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_createWaitsForAvailable pins the one thing every other
+// TestOfflineDtcloudSnapshot_createWaitsForAvailable pins the one thing every other
 // test here lets slip. It needs its own test: a configuration with a description
 // has a second wait after create, behind which an early create wait is invisible.
-func TestAccDtcloudSnapshot_createWaitsForAvailable(t *testing.T) {
+func TestOfflineDtcloudSnapshot_createWaitsForAvailable(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -190,9 +190,9 @@ func TestAccDtcloudSnapshot_createWaitsForAvailable(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_volumeIDForcesNew pins that pointing a snapshot at
+// TestOfflineDtcloudSnapshot_volumeIDForcesNew pins that pointing a snapshot at
 // another volume is a replacement: nothing re-points an existing snapshot.
-func TestAccDtcloudSnapshot_volumeIDForcesNew(t *testing.T) {
+func TestOfflineDtcloudSnapshot_volumeIDForcesNew(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -227,10 +227,10 @@ func TestAccDtcloudSnapshot_volumeIDForcesNew(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_descriptionCanBeCleared pins the clear-by-null path: a
+// TestOfflineDtcloudSnapshot_descriptionCanBeCleared pins the clear-by-null path: a
 // description is removed only by an explicit null, an empty string is rejected,
 // and an absent field leaves the value alone.
-func TestAccDtcloudSnapshot_descriptionCanBeCleared(t *testing.T) {
+func TestOfflineDtcloudSnapshot_descriptionCanBeCleared(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -288,10 +288,10 @@ resource "dtcloud_snapshot" "test" {
 	})
 }
 
-// TestAccDtcloudSnapshot_outOfBandDescriptionIsReconciled covers a description
+// TestOfflineDtcloudSnapshot_outOfBandDescriptionIsReconciled covers a description
 // added outside Terraform where the configuration has none: it is removed. The
 // explicit Destroy step matters — the framework's own teardown does not refresh.
-func TestAccDtcloudSnapshot_outOfBandDescriptionIsReconciled(t *testing.T) {
+func TestOfflineDtcloudSnapshot_outOfBandDescriptionIsReconciled(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -344,9 +344,9 @@ func TestAccDtcloudSnapshot_outOfBandDescriptionIsReconciled(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_storagePolicyLookupIsBestEffort pins that resolving the
+// TestOfflineDtcloudSnapshot_storagePolicyLookupIsBestEffort pins that resolving the
 // policy name is a convenience: when it cannot be read the name is left empty.
-func TestAccDtcloudSnapshot_storagePolicyLookupIsBestEffort(t *testing.T) {
+func TestOfflineDtcloudSnapshot_storagePolicyLookupIsBestEffort(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	api.policiesFail = true
 	server := httptest.NewServer(api)
@@ -371,10 +371,10 @@ func TestAccDtcloudSnapshot_storagePolicyLookupIsBestEffort(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_deletedOutsideTerraform pins the not-found path: a
+// TestOfflineDtcloudSnapshot_deletedOutsideTerraform pins the not-found path: a
 // snapshot removed elsewhere is dropped from state. The fake answers with the
 // nested error shape, exercising the structured branch of dterr.IsNotFound.
-func TestAccDtcloudSnapshot_deletedOutsideTerraform(t *testing.T) {
+func TestOfflineDtcloudSnapshot_deletedOutsideTerraform(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -410,9 +410,9 @@ func TestAccDtcloudSnapshot_deletedOutsideTerraform(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSnapshot_rejectsHTMLInName keeps the character rule a plan-time
+// TestOfflineDtcloudSnapshot_rejectsHTMLInName keeps the character rule a plan-time
 // error rather than a rejection halfway through an apply.
-func TestAccDtcloudSnapshot_rejectsHTMLInName(t *testing.T) {
+func TestOfflineDtcloudSnapshot_rejectsHTMLInName(t *testing.T) {
 	api := newFakeSnapshotAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

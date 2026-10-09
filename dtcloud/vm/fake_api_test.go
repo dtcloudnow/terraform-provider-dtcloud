@@ -46,6 +46,8 @@ type fakeVM struct {
 
 	ifaces  []*fakeIface
 	volumes []*fakeVol
+	// keyName is the key create asked for; an install from an ISO has none.
+	keyName string
 
 	// userData is what create sent, base64-decoded, so a test can assert what the
 	// guest would receive. Nothing reports it back.
@@ -68,6 +70,10 @@ type fakeVol struct {
 	Size int
 	// keep is the boot mapping's delete_on_termination = false.
 	keep bool
+	// policy and deleteOnTermination describe a volume created from a mapping
+	// other than the boot one.
+	policy              string
+	deleteOnTermination bool
 
 	// status is what the volume's own details endpoint reports. settleReads counts
 	// the reads it stays in `detaching` — the real platform takes minutes, and a
@@ -199,10 +205,13 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 		} `json:"networks"`
 		BlockDeviceMapping []struct {
 			BootIndex           int     `json:"boot_index"`
+			VolumeSize          int     `json:"volume_size"`
 			SourceType          string  `json:"source_type"`
+			DeviceType          string  `json:"device_type"`
 			VolumeType          *string `json:"volume_type"`
 			DeleteOnTermination bool    `json:"delete_on_termination"`
 		} `json:"block_device_mapping_v2"`
+		KeyName       string `json:"key_name"`
 		Type          string `json:"type"`
 		EnableHotPlug *bool  `json:"enableHotPlug"`
 		UserData      string `json:"user_data"`
@@ -264,6 +273,7 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 		ID:        id,
 		Name:      body.Name,
 		Flavor:    body.FlavorRef,
+		keyName:   body.KeyName,
 		pollsLeft: f.buildPolls,
 		// The boot interface keeps what create asked for. The interface list
 		// reports the groups and port security back, and an import relies on it.
@@ -275,7 +285,7 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 			PortSec:   body.Networks[0].PortSecurityEnabled,
 			SecGroups: derefStrings(body.Networks[0].SecurityGroups),
 		}},
-		volumes:  []*fakeVol{{ID: "vol-boot", Name: body.Name + "-boot", Size: 20, keep: !body.BlockDeviceMapping[0].DeleteOnTermination}},
+		volumes:  bootVolumes(body.Name, body.BlockDeviceMapping),
 		hotPlug:  body.EnableHotPlug != nil && *body.EnableHotPlug,
 		userData: string(userData),
 	}
@@ -284,6 +294,43 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 
 	// The server object comes back unwrapped: the id is top level.
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"id": id})
+}
+
+// bootVolumes builds a volume per mapping, listed the way the platform lists
+// them: disks before cdroms, each in the order of the request, whichever of them
+// boots. The one that boots (boot_index 0) reports 20 GB on the "standard"
+// policy, as it always has here, so that tests written against that keep their
+// meaning.
+func bootVolumes(name string, mapping []struct {
+	BootIndex           int     `json:"boot_index"`
+	VolumeSize          int     `json:"volume_size"`
+	SourceType          string  `json:"source_type"`
+	DeviceType          string  `json:"device_type"`
+	VolumeType          *string `json:"volume_type"`
+	DeleteOnTermination bool    `json:"delete_on_termination"`
+}) []*fakeVol {
+	var disks, cdroms []*fakeVol
+	booted := false
+	for i, m := range mapping {
+		var vol *fakeVol
+		if m.BootIndex == 0 && !booted {
+			booted = true
+			vol = &fakeVol{ID: "vol-boot", Name: name + "-boot", Size: 20, keep: !m.DeleteOnTermination}
+		} else {
+			policy := "standard"
+			if m.VolumeType != nil {
+				policy = *m.VolumeType
+			}
+			vol = &fakeVol{ID: fmt.Sprintf("vol-bd-%d", i), Name: fmt.Sprintf("%s-bd-%d", name, i),
+				Size: m.VolumeSize, policy: policy, deleteOnTermination: m.DeleteOnTermination}
+		}
+		if m.DeviceType == "cdrom" {
+			cdroms = append(cdroms, vol)
+		} else {
+			disks = append(disks, vol)
+		}
+	}
+	return append(disks, cdroms...)
 }
 
 // statusNow is the VM's settled status, ignoring any in-flight transition.
@@ -345,7 +392,7 @@ func (f *fakeVMAPI) detailsBody(id, status, taskState string) map[string]any {
 		// what lets a read reconcile a boot disk against its source.
 		"imageId":     fakeVMImageID,
 		"imageOsType": fakeVMOsType,
-		"sshKey":      fakeVMKeyName,
+		"sshKey":      v.keyName,
 		"taskState":   taskState,
 		// From the same catalogue the flavors endpoint serves, so a resized
 		// instance reports the size it was resized to. A fixed answer here hid
@@ -541,9 +588,13 @@ func (f *fakeVMAPI) listVolumes(w http.ResponseWriter, id string) {
 			if vol.status == "available" {
 				continue
 			}
+			policy := vol.policy
+			if policy == "" {
+				policy = "standard"
+			}
 			out = append(out, map[string]any{
-				"id": vol.ID, "name": vol.Name, "storagePolicy": "standard",
-				"size": vol.Size, "deleteOnTermination": vol.ID == "vol-boot" && !vol.keep,
+				"id": vol.ID, "name": vol.Name, "storagePolicy": policy,
+				"size": vol.Size, "deleteOnTermination": (vol.ID == "vol-boot" && !vol.keep) || vol.deleteOnTermination,
 			})
 		}
 	}) {
@@ -836,7 +887,7 @@ data "dtcloud_vm_history_entry" "first" {
 `, endpoint, name, flavor, state, fakeVMKeyName)
 }
 
-// TestAccDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
+// TestOfflineDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
 // read → re-plan → in-place rename → ForceNew on flavor → import → destroy.
 
 func testVMAttachmentConfig(endpoint, extra string) string {
@@ -873,7 +924,7 @@ resource "dtcloud_vm" "host" {
 `, endpoint, extra)
 }
 
-// TestAccDtcloudVMVolumeAttachment covers attach → read → import → detach, and
+// TestOfflineDtcloudVMVolumeAttachment covers attach → read → import → detach, and
 // checks the attachment shows up on the VM's own volume list.
 
 // derefStrings unwraps the pointer-to-slice the create body uses to tell

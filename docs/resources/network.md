@@ -68,6 +68,7 @@ resource "dtcloud_network" "flat" {
 - `id` (String) The ID of this resource.
 - `ip_version` (Number) IP version of the subnet. The API creates IPv4 only.
 - `network_type` (String) Virtual or Physical, as reported by the platform.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `subnet_id` (String) ID of the subnet, empty when ipam_enabled is false.
 
 <a id="nestedatt--allocation_pools"></a>

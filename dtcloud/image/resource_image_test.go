@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // sourceVolume seeds an available volume for the capture to be pointed at, and
@@ -90,10 +90,10 @@ data "dtcloud_image_versions" "catalogue" {}
 `
 }
 
-// TestAccDtcloudImage_lifecycle drives create → read → re-plan → import →
+// TestOfflineDtcloudImage_lifecycle drives create → read → re-plan → import →
 // destroy. Create is two requests, and the size and status asserted here are
 // what prove the second one happened.
-func TestAccDtcloudImage_lifecycle(t *testing.T) {
+func TestOfflineDtcloudImage_lifecycle(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -154,11 +154,11 @@ func TestAccDtcloudImage_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudImage_updateWaitsForEachValue covers the four fields update
+// TestOfflineDtcloudImage_updateWaitsForEachValue covers the four fields update
 // accepts, one step each — a single step changing all four would let a wait
 // that checked only one of them pass. The waits cannot be on the status: an
 // image stays `active` throughout while the old value is still reported.
-func TestAccDtcloudImage_updateWaitsForEachValue(t *testing.T) {
+func TestOfflineDtcloudImage_updateWaitsForEachValue(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -215,10 +215,10 @@ func TestAccDtcloudImage_updateWaitsForEachValue(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudImage_diskFormatForcesNew is the rule that the file and its
+// TestOfflineDtcloudImage_diskFormatForcesNew is the rule that the file and its
 // format are fixed once an image exists: nothing replaces an image's data, so
 // the only way to honour a change is to build a new one.
-func TestAccDtcloudImage_diskFormatForcesNew(t *testing.T) {
+func TestOfflineDtcloudImage_diskFormatForcesNew(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -261,11 +261,11 @@ func TestAccDtcloudImage_diskFormatForcesNew(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudImage_destroyWaitsForTheImageToBeGone is the rule that destroy
+// TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone is the rule that destroy
 // does not return while the platform is still reclaiming the image. Nothing but
 // the image disappearing says the delete finished, so the assertion is on
 // whether the provider ever received a 404.
-func TestAccDtcloudImage_destroyWaitsForTheImageToBeGone(t *testing.T) {
+func TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -298,11 +298,11 @@ func TestAccDtcloudImage_destroyWaitsForTheImageToBeGone(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudImage_deletedOutsideTerraformIsDroppedFromState is the rule that
+// TestOfflineDtcloudImage_deletedOutsideTerraformIsDroppedFromState is the rule that
 // a missing image is dropped from state rather than failing the run. These
 // routes carry no numeric status by the time the SDK sees them, so the
 // classification rests on matching the message text.
-func TestAccDtcloudImage_deletedOutsideTerraformIsDroppedFromState(t *testing.T) {
+func TestOfflineDtcloudImage_deletedOutsideTerraformIsDroppedFromState(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -333,10 +333,10 @@ func TestAccDtcloudImage_deletedOutsideTerraformIsDroppedFromState(t *testing.T)
 	})
 }
 
-// TestAccDtcloudImage_ambiguousNameLookupFails is the rule that a name is not an
+// TestOfflineDtcloudImage_ambiguousNameLookupFails is the rule that a name is not an
 // identifier: two images may share one, and picking the first match would build
 // machines from an image nobody chose.
-func TestAccDtcloudImage_ambiguousNameLookupFails(t *testing.T) {
+func TestOfflineDtcloudImage_ambiguousNameLookupFails(t *testing.T) {
 	api := newFakeImageAPI()
 	api.seed(&fakeImage{Name: "shared-name", OsDistro: "debian12", DiskFormat: "qcow2", MinDisk: 10, Visibility: "public", Status: "active", Bytes: 1000000})
 	api.seed(&fakeImage{Name: "shared-name", OsDistro: "centos8", DiskFormat: "qcow2", MinDisk: 10, Visibility: "public", Status: "active", Bytes: 1000000})
@@ -358,10 +358,10 @@ data "dtcloud_image" "ambiguous" {
 	})
 }
 
-// TestAccDtcloudImage_versionsFlattensEveryFlavorShape covers the catalogue,
+// TestOfflineDtcloudImage_versionsFlattensEveryFlavorShape covers the catalogue,
 // whose flavor column holds a JSON array, a comma-separated string or null. A
 // data source handling one shape would fail on an entry somebody else wrote.
-func TestAccDtcloudImage_versionsFlattensEveryFlavorShape(t *testing.T) {
+func TestOfflineDtcloudImage_versionsFlattensEveryFlavorShape(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -402,10 +402,10 @@ data "dtcloud_image_versions" "ubuntu" {
 	})
 }
 
-// TestAccDtcloudImage_fromSnapshot builds an image from a snapshot. The platform
+// TestOfflineDtcloudImage_fromSnapshot builds an image from a snapshot. The platform
 // picks the format and makes it private; the configured visibility and
 // os_distro are applied after it appears.
-func TestAccDtcloudImage_fromSnapshot(t *testing.T) {
+func TestOfflineDtcloudImage_fromSnapshot(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

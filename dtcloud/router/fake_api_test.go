@@ -668,6 +668,28 @@ func (f *fakeRouterAPI) detachInterface(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
+	// A port the router does not have is refused, not ignored. Observed live: it
+	// is what a destroy from stale state meets after a detach outside Terraform.
+	attached := false
+	for _, iface := range rt.Interfaces {
+		if iface.PortID == portID {
+			attached = true
+		}
+	}
+	if !attached {
+		acctest.WriteJSON(w, http.StatusNotFound, map[string]any{
+			"error": map[string]any{
+				"NeutronError": map[string]any{
+					"type":    "RouterInterfaceNotFound",
+					"message": fmt.Sprintf("Router %s does not have an interface with id %s", rt.ID, portID),
+					"detail":  "",
+				},
+			},
+			"code": "SERVER_ERROR",
+		})
+		return
+	}
+
 	// An interface a static route points through cannot be detached. Observed
 	// live, and the reason a router's routes have to go before its interfaces.
 	for _, iface := range rt.Interfaces {

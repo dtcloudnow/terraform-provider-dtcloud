@@ -225,7 +225,7 @@ func resourceDtcloudRouterInterfaceDelete(ctx context.Context, d *schema.Resourc
 
 	params := dtgo.DeleteRouterInterfaceParams{PortID: portID}
 	if _, err := client.Router.DeleteRouterInterface(ctx, routerID, params, nil); err != nil {
-		if !dterr.IsNotFound(err) {
+		if !dterr.IsNotFound(err) && !interfaceNotFound(err) {
 			return diag.Errorf("Error detaching interface %q from router %q: %s", portID, routerID, err)
 		}
 	}
@@ -247,6 +247,15 @@ func resourceDtcloudRouterInterfaceDelete(ctx context.Context, d *schema.Resourc
 
 	d.SetId("")
 	return nil
+}
+
+// interfaceNotFound reports the platform refusing to detach a port the router
+// does not have. That refusal names its own error type rather than taking a
+// form dterr.IsNotFound recognises, and for a detach it means the work is
+// already done: someone detached the interface outside Terraform, and a destroy
+// is working from state recorded before that.
+func interfaceNotFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "RouterInterfaceNotFound")
 }
 
 func resourceDtcloudRouterInterfaceImport(ctx context.Context, d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {

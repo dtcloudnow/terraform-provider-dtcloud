@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
+// TestOfflineDtcloudVM_lifecycle drives create (including the wait for ACTIVE) →
 // read → re-plan → in-place rename → ForceNew on flavor → import → destroy.
-func TestAccDtcloudVM_lifecycle(t *testing.T) {
+func TestOfflineDtcloudVM_lifecycle(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -197,9 +197,9 @@ func TestAccDtcloudVM_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVM_createError checks that a VM landing in ERROR fails the
+// TestOfflineDtcloudVM_createError checks that a VM landing in ERROR fails the
 // apply promptly instead of blocking until the create timeout.
-func TestAccDtcloudVM_createError(t *testing.T) {
+func TestOfflineDtcloudVM_createError(t *testing.T) {
 	api := newFakeVMAPI()
 	api.buildPolls = 0
 	api.failWithError = true
@@ -217,10 +217,10 @@ func TestAccDtcloudVM_createError(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVM_userDataAndScript pins a rule no schema can express:
+// TestOfflineDtcloudVM_userDataAndScript pins a rule no schema can express:
 // cloud-init is built from `script` only when `user_data` is absent, so setting
 // both discards the script without a word.
-func TestAccDtcloudVM_userDataAndScript(t *testing.T) {
+func TestOfflineDtcloudVM_userDataAndScript(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -267,7 +267,7 @@ resource "dtcloud_vm" "both" {
 	})
 }
 
-// TestAccDtcloudVM_userDataIsEncodedOnce pins where the base64 lives.
+// TestOfflineDtcloudVM_userDataIsEncodedOnce pins where the base64 lives.
 //
 // The API refuses a raw cloud-config document — "'#cloud-config\n' is not a
 // 'base64'" — so exactly one of the configuration and the provider has to
@@ -281,7 +281,7 @@ resource "dtcloud_vm" "both" {
 // compared. Breaking either half fails this: drop encodeUserData and the fake
 // rejects the raw document, encode in the configuration too and the decoded
 // value is base64 rather than the document.
-func TestAccDtcloudVM_userDataIsEncodedOnce(t *testing.T) {
+func TestOfflineDtcloudVM_userDataIsEncodedOnce(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -342,10 +342,10 @@ resource "dtcloud_vm" "userdata" {
 	})
 }
 
-// TestAccDtcloudVM_bootFromExistingVolume boots from a volume that already
+// TestOfflineDtcloudVM_bootFromExistingVolume boots from a volume that already
 // exists. Found live: the platform refuses volume_type for such a disk, so the
 // field must not be sent — and must still be required for every other source.
-func TestAccDtcloudVM_bootFromExistingVolume(t *testing.T) {
+func TestOfflineDtcloudVM_bootFromExistingVolume(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -406,10 +406,10 @@ resource "dtcloud_vm" "test" {
 	})
 }
 
-// TestAccDtcloudVM_credentialsNotAskedForAnISO keeps asking for key_name,
+// TestOfflineDtcloudVM_credentialsNotAskedForAnISO keeps asking for key_name,
 // user_data or script, except for an install from an ISO: the installer runs on
 // the console and none of the three reaches it.
-func TestAccDtcloudVM_credentialsNotAskedForAnISO(t *testing.T) {
+func TestOfflineDtcloudVM_credentialsNotAskedForAnISO(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -459,10 +459,86 @@ resource "dtcloud_vm" "test" {
 	})
 }
 
-// TestAccDtcloudVM_notDeletedMidTransition destroys a VM that is still
+// TestOfflineDtcloudVM_isoInstallVolumes installs from an ISO onto a blank disk,
+// booting either from the disk or from the installer, with the installer listed
+// first. The platform lists an ISO install's disks before its cdrom, whichever
+// boots, so volumes must be matched to devices by what they are, not by
+// position: matched by position, the 10 GB device took the 20 GB one's size,
+// and every plan -- destroy's as well -- failed on a volume that "cannot be
+// decreased".
+func TestOfflineDtcloudVM_isoInstallVolumes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cdromBoot, cdromSize, diskBoot, diskSize int
+	}{
+		// The fake reports the device with boot_index 0 at 20 GB.
+		"boot from disk":  {cdromBoot: 1, cdromSize: 10, diskBoot: 0, diskSize: 20},
+		"boot from cdrom": {cdromBoot: 0, cdromSize: 20, diskBoot: 1, diskSize: 64},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newFakeVMAPI()
+			server := httptest.NewServer(api)
+			defer server.Close()
+
+			config := acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_vm" "test" {
+  name      = "tf-acc-iso-install"
+  flavor_id = "flavor-small"
+
+  network {
+    uuid            = "11111111-2222-3333-4444-555555555555"
+    security_groups = ["sg-default"]
+    fixed_ip {
+      ip_version = 4
+    }
+  }
+
+  block_device {
+    boot_index            = %d
+    volume_size           = %d
+    source_type           = "image"
+    device_type           = "cdrom"
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+    uuid                  = "img-0001"
+  }
+  block_device {
+    boot_index            = %d
+    volume_size           = %d
+    source_type           = "blank"
+    device_type           = "disk"
+    destination_type      = "volume"
+    delete_on_termination = true
+    volume_type           = "standard"
+  }
+}
+`, tc.cdromBoot, tc.cdromSize, tc.diskBoot, tc.diskSize)
+
+			resource.UnitTest(t, resource.TestCase{
+				ProviderFactories: acctest.ProviderFactories(),
+				Steps: []resource.TestStep{
+					{
+						Config: config,
+						Check: resource.ComposeTestCheckFunc(
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.0.volume_size", fmt.Sprint(tc.cdromSize)),
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.0.uuid", "img-0001"),
+							resource.TestCheckResourceAttr("dtcloud_vm.test", "block_device.1.volume_size", fmt.Sprint(tc.diskSize)),
+						),
+					},
+					{
+						Config:   config,
+						PlanOnly: true,
+					},
+				},
+			})
+		})
+	}
+}
+
+// TestOfflineDtcloudVM_notDeletedMidTransition destroys a VM that is still
 // rebooting. The delete must wait for the reboot to finish rather than land in
 // the middle of it.
-func TestAccDtcloudVM_notDeletedMidTransition(t *testing.T) {
+func TestOfflineDtcloudVM_notDeletedMidTransition(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
