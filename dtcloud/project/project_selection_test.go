@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // fakeSelection reproduces how the API picks a project: one selection per
@@ -79,9 +79,9 @@ data "dtcloud_projects" "all" {}
 `
 }
 
-// TestAccDtcloudProvider_projectIDSwitchesTheSelection: the key's user has
+// TestOfflineDtcloudProvider_projectIDSwitchesTheSelection: the key's user has
 // proj-2 selected; the configuration asks for proj-1, and gets it.
-func TestAccDtcloudProvider_projectIDSwitchesTheSelection(t *testing.T) {
+func TestOfflineDtcloudProvider_projectIDSwitchesTheSelection(t *testing.T) {
 	api := newFakeSelection("proj-2")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -108,9 +108,9 @@ func TestAccDtcloudProvider_projectIDSwitchesTheSelection(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudProvider_projectIDAlreadySelected: nothing to switch, so
+// TestOfflineDtcloudProvider_projectIDAlreadySelected: nothing to switch, so
 // nothing is sent -- the console's selection is not touched needlessly.
-func TestAccDtcloudProvider_projectIDAlreadySelected(t *testing.T) {
+func TestOfflineDtcloudProvider_projectIDAlreadySelected(t *testing.T) {
 	api := newFakeSelection("proj-2")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -136,8 +136,8 @@ func TestAccDtcloudProvider_projectIDAlreadySelected(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudProvider_unknownProjectID lists what the key does reach.
-func TestAccDtcloudProvider_unknownProjectID(t *testing.T) {
+// TestOfflineDtcloudProvider_unknownProjectID lists what the key does reach.
+func TestOfflineDtcloudProvider_unknownProjectID(t *testing.T) {
 	api := newFakeSelection("proj-2")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -156,9 +156,9 @@ func TestAccDtcloudProvider_unknownProjectID(t *testing.T) {
 	}
 }
 
-// TestAccDtcloudProvider_selectionMovedMidRun: the console switches the user
+// TestOfflineDtcloudProvider_selectionMovedMidRun: the console switches the user
 // to another project while Terraform runs. The next request must not go out.
-func TestAccDtcloudProvider_selectionMovedMidRun(t *testing.T) {
+func TestOfflineDtcloudProvider_selectionMovedMidRun(t *testing.T) {
 	api := newFakeSelection("proj-1")
 	// The guard rereads the selection only once its recheck interval has passed;
 	// the pause makes sure it has before the next request.
@@ -187,10 +187,10 @@ data "dtcloud_regions" "second" {
 	})
 }
 
-// TestAccDtcloudProvider_projectIDRequiredForSeveralProjects: the key reaches
+// TestOfflineDtcloudProvider_projectIDRequiredForSeveralProjects: the key reaches
 // two projects and no project_id is set. Working in whichever is selected
 // would let the console decide, so the provider refuses, listing the choices.
-func TestAccDtcloudProvider_projectIDRequiredForSeveralProjects(t *testing.T) {
+func TestOfflineDtcloudProvider_projectIDRequiredForSeveralProjects(t *testing.T) {
 	api := newFakeSelection("proj-2")
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -210,11 +210,11 @@ func TestAccDtcloudProvider_projectIDRequiredForSeveralProjects(t *testing.T) {
 	}
 }
 
-// TestAccDtcloudProvider_singleProjectNeedsNoProjectID: with one project in
+// TestOfflineDtcloudProvider_singleProjectNeedsNoProjectID: with one project in
 // the region there is nothing to choose, and project_id can be left out. The
 // user's selection belongs to another region, so the API works in the
 // region's only project -- and that is what is reported.
-func TestAccDtcloudProvider_singleProjectNeedsNoProjectID(t *testing.T) {
+func TestOfflineDtcloudProvider_singleProjectNeedsNoProjectID(t *testing.T) {
 	api := newFakeSelection("proj-other-region")
 	api.region = []string{"proj-1"}
 	server := httptest.NewServer(api)

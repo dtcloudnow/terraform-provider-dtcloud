@@ -145,6 +145,17 @@ export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1"
 [`examples/scenarios/`](examples/scenarios) holds complete configurations for each service, from a
 single SSH key to a load balancer in front of your virtual machines.
 
+## Development
+
+`make test` runs the unit tests and the tests against a fake API. They need no account.
+
+`make testacc` runs the acceptance tests against the real API. They create real resources, which
+count against quota and can cost money, so run them only in a project set aside for testing:
+they need `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`, `DTCLOUD_REGION_ID` and
+`DTCLOUD_TEST_PROJECT_ID`, and refuse to work in any other project. Narrow a run with `PKG` and
+`TESTS`, e.g. `make testacc PKG=sshkey`. Everything they create is named `tf-acc-test-*`, and
+`make sweep` deletes what an interrupted run left behind in the test project.
+
 ## License
 
 [Apache License 2.0](LICENSE)

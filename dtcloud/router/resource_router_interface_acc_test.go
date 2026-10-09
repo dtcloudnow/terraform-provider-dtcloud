@@ -74,6 +74,50 @@ func testAccDtcloudRouterInterface_forceNew(t *testing.T) {
 	})
 }
 
+// Asking for an address goes through a different attach path from letting the
+// platform choose, and only that path takes port_security_enabled.
+func testAccDtcloudRouterInterface_ipAddress(t *testing.T) {
+	name := acctest.RandomName("rtr")
+	externalNetworkID := acctest.ExternalNetworkID(t)
+	resourceName := "dtcloud_router_interface.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      testAccCheckRouterTreeDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudRouterConfig_basic(name, externalNetworkID) + fmt.Sprintf(`
+resource "dtcloud_network" "a" {
+  name = "%[1]s-a"
+  cidr = "10.32.0.0/24"
+}
+
+resource "dtcloud_router_interface" "test" {
+  router_id             = dtcloud_router.test.id
+  network_id            = dtcloud_network.a.id
+  ip_address            = "10.32.0.10"
+  port_security_enabled = false
+}
+`, name),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccRouterInterfaceExists),
+					resource.TestCheckResourceAttr(resourceName, "ip_address", "10.32.0.10"),
+					resource.TestCheckResourceAttr(resourceName, "port_security_enabled", "false"),
+					resource.TestCheckResourceAttrPair(resourceName, "subnet_id", "dtcloud_network.a", "subnet_id"),
+				),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// Nothing reports port security, so an import assumes the default.
+				ImportStateVerifyIgnore: []string{"port_security_enabled"},
+			},
+		},
+	})
+}
+
 func testAccDtcloudRouterInterface_disappears(t *testing.T) {
 	name := acctest.RandomName("rtr")
 	externalNetworkID := acctest.ExternalNetworkID(t)

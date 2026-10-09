@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // scopedAPI adds project-scoped security groups to fakeSelection: a group is
@@ -63,10 +63,10 @@ resource "dtcloud_security_group" "web" {
 `
 }
 
-// TestAccDtcloudProvider_resourceStaysInItsProject: a group created in proj-1
+// TestOfflineDtcloudProvider_resourceStaysInItsProject: a group created in proj-1
 // is not looked for in proj-2 -- where it would be missing and built again --
 // but refused with a reason, and fine again back in proj-1.
-func TestAccDtcloudProvider_resourceStaysInItsProject(t *testing.T) {
+func TestOfflineDtcloudProvider_resourceStaysInItsProject(t *testing.T) {
 	api := &scopedAPI{fakeSelection: newFakeSelection("proj-1"), groups: map[string]string{}}
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -102,11 +102,11 @@ func TestAccDtcloudProvider_resourceStaysInItsProject(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudProvider_unrecordedResourceNotDropped: a resource with no
+// TestOfflineDtcloudProvider_unrecordedResourceNotDropped: a resource with no
 // recorded project -- from a state written before projects were recorded, or
 // being imported -- that is not found in the run's project may live in another
 // one the key reaches. It is reported, not dropped and built again.
-func TestAccDtcloudProvider_unrecordedResourceNotDropped(t *testing.T) {
+func TestOfflineDtcloudProvider_unrecordedResourceNotDropped(t *testing.T) {
 	api := &scopedAPI{fakeSelection: newFakeSelection("proj-1"), groups: map[string]string{}}
 	server := httptest.NewServer(api)
 	defer server.Close()

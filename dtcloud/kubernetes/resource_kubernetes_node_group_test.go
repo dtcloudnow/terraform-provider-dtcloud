@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // nodeGroupConfig puts count groups on one cluster, named a, b, ...; group is
@@ -33,11 +33,11 @@ resource "dtcloud_kubernetes_node_group" %q {
 	return config
 }
 
-// TestAccDtcloudKubernetesNodeGroup_lifecycle adds two groups to one cluster
+// TestOfflineDtcloudKubernetesNodeGroup_lifecycle adds two groups to one cluster
 // in a single apply, resizes one and imports it. The platform takes a second
 // change while one is running, so it is the cluster lock that keeps the two
 // creates apart.
-func TestAccDtcloudKubernetesNodeGroup_lifecycle(t *testing.T) {
+func TestOfflineDtcloudKubernetesNodeGroup_lifecycle(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -99,9 +99,9 @@ func TestAccDtcloudKubernetesNodeGroup_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesNodeGroup_autoscaling moves a group between a fixed
+// TestOfflineDtcloudKubernetesNodeGroup_autoscaling moves a group between a fixed
 // size and autoscaler bounds on a cluster that runs the autoscaler.
-func TestAccDtcloudKubernetesNodeGroup_autoscaling(t *testing.T) {
+func TestOfflineDtcloudKubernetesNodeGroup_autoscaling(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -138,9 +138,9 @@ func TestAccDtcloudKubernetesNodeGroup_autoscaling(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesNodeGroup_autoscalingNeedsTheAutoscaler: the API
+// TestOfflineDtcloudKubernetesNodeGroup_autoscalingNeedsTheAutoscaler: the API
 // would refuse, but only after the request; the provider says why first.
-func TestAccDtcloudKubernetesNodeGroup_autoscalingNeedsTheAutoscaler(t *testing.T) {
+func TestOfflineDtcloudKubernetesNodeGroup_autoscalingNeedsTheAutoscaler(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

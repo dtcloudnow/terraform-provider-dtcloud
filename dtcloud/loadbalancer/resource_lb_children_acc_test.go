@@ -197,6 +197,108 @@ func testAccDtcloudLBBalancingPool_update(t *testing.T) {
 	})
 }
 
+// testAccDtcloudLBListener_insertHeaders has an HTTP listener add headers to
+// what it forwards, then add one more in place.
+func testAccDtcloudLBListener_insertHeaders(t *testing.T) {
+	name := acctest.RandomName("lb")
+	flavorID := acctest.LBFlavorID(t)
+	resourceName := "dtcloud_lb_listener.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      testAccCheckLBTreeDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudLBListenerConfig_insertHeaders(name, flavorID, `
+    x_forwarded_for = "true"
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccLBListenerExists),
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_for", "true"),
+				),
+			},
+			{
+				Config: testAccDtcloudLBListenerConfig_insertHeaders(name, flavorID, `
+    x_forwarded_for  = "true"
+    x_forwarded_port = "true"
+`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_for", "true"),
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_port", "true"),
+				),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// HTTP carries the headers, so they come back. updated_at moves with
+				// the load balancer, as in testAccDtcloudLB_tree.
+				ImportStateVerifyIgnore: []string{"updated_at"},
+			},
+		},
+	})
+}
+
+// testAccDtcloudLBBalancingPool_terminatedHTTPS ends TLS at the load balancer
+// with a certificate made for the test, tells the members what the client
+// used, and adds a header in place. The certificate is ForceNew and not read
+// back, so it is left alone after the create.
+func testAccDtcloudLBBalancingPool_terminatedHTTPS(t *testing.T) {
+	name := acctest.RandomName("lb")
+	flavorID := acctest.LBFlavorID(t)
+	certificate, privateKey := acctest.RandTLSCert(t, name+".example.com")
+	resourceName := "dtcloud_lb_balancing_pool.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      testAccCheckLBTreeDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudLBBalancingPoolConfig_terminatedHTTPS(name, flavorID, certificate, privateKey, `
+    x_forwarded_for   = "true"
+    x_forwarded_proto = "true"
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccLBBalancingPoolExists),
+					resource.TestCheckResourceAttr(resourceName, "lb_protocol", "TERMINATED_HTTPS"),
+					resource.TestCheckResourceAttr(resourceName, "lb_port", "443"),
+					resource.TestCheckResourceAttr(resourceName, "status", "Active"),
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_for", "true"),
+					resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_proto", "true"),
+				),
+			},
+			{
+				Config: testAccDtcloudLBBalancingPoolConfig_terminatedHTTPS(name, flavorID, certificate, privateKey, `
+    x_forwarded_for   = "true"
+    x_forwarded_proto = "true"
+    x_forwarded_port  = "true"
+`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckResourceAttr(resourceName, "insert_headers.0.x_forwarded_port", "true"),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The TLS material is not reported back, nor is a member's port.
+				ImportStateVerifyIgnore: []string{"certificate", "private_key", "member"},
+			},
+		},
+	})
+}
+
 // Deleting the load balancer takes its listeners with it. Refresh has to drop
 // the listener rather than fail on it, so that the plan rebuilds both.
 func testAccDtcloudLBListener_disappears_LB(t *testing.T) {
@@ -332,4 +434,46 @@ resource "dtcloud_lb_balancing_pool" "test" {
   unhealthy_threshold = 3
 }
 `, algorithm, interval)
+}
+
+// headers is the body of the insert_headers block.
+func testAccDtcloudLBListenerConfig_insertHeaders(name, flavorID, headers string) string {
+	return testAccDtcloudLBConfig(name, flavorID, "") + fmt.Sprintf(`
+resource "dtcloud_lb_listener" "test" {
+  lb_id         = dtcloud_lb.test.id
+  protocol      = "HTTP"
+  protocol_port = 80
+
+  insert_headers {
+%[1]s  }
+}
+`, headers)
+}
+
+// headers is the body of the insert_headers block.
+func testAccDtcloudLBBalancingPoolConfig_terminatedHTTPS(name, flavorID, certificate, privateKey, headers string) string {
+	return testAccDtcloudLBConfig(name, flavorID, "") + fmt.Sprintf(`
+resource "dtcloud_lb_balancing_pool" "test" {
+  lb_id = dtcloud_lb.test.id
+
+  lb_protocol  = "TERMINATED_HTTPS"
+  lb_port      = 443
+  lb_algorithm = "ROUND_ROBIN"
+  certificate  = %[1]q
+  private_key  = %[2]q
+
+  sticky_session        = false
+  backend_protocol      = "HTTP"
+  backend_protocol_port = 8080
+
+  type                = "HTTP"
+  interval            = 10
+  timeout             = 5
+  healthy_threshold   = 2
+  unhealthy_threshold = 3
+
+  insert_headers {
+%[3]s  }
+}
+`, certificate, privateKey, headers)
 }

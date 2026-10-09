@@ -1,15 +1,19 @@
 package acctest
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"os"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/config"
 	sdkacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -57,17 +61,19 @@ func PreCheck(t *testing.T) {
 // Meta returns a client configured the way the provider configures itself. The
 // checks and the sweepers share it, and it is built once per test binary.
 //
-// The project an API key acts on is session state that the console can change,
-// not a property of the key. So before anything is created or deleted, the
-// active project is compared with DTCLOUD_TEST_PROJECT_ID.
+// The project the API works in is the key's user's selection, not a property of
+// the key, and the provider switches that selection to its project_id when it is
+// configured. So the run is pinned to DTCLOUD_TEST_PROJECT_ID twice over: this
+// client is configured with it, and so is every provider the tests start, through
+// DTCLOUD_PROJECT_ID.
 func Meta() (*config.CombinedConfig, error) {
 	sharedOnce.Do(func() {
-		sharedMeta, sharedErr = configure(context.Background())
+		sharedMeta, sharedErr = configure()
 	})
 	return sharedMeta, sharedErr
 }
 
-func configure(ctx context.Context) (*config.CombinedConfig, error) {
+func configure() (*config.CombinedConfig, error) {
 	var missing []string
 	for _, name := range connectionEnv {
 		if strings.TrimSpace(os.Getenv(name)) == "" {
@@ -78,30 +84,40 @@ func configure(ctx context.Context) (*config.CombinedConfig, error) {
 		return nil, fmt.Errorf("acceptance tests need %s set", strings.Join(missing, ", "))
 	}
 
+	// The providers the tests start read their project from DTCLOUD_PROJECT_ID.
+	// One left in the shell for everyday work would send them to that project, so
+	// it has to be unset or name the test project; unset, it is set here.
+	want := TestProjectID()
+	if p := strings.TrimSpace(os.Getenv(envProjectID)); p != "" && p != want {
+		return nil, fmt.Errorf("%s is %s but %s is %s; acceptance tests only create and delete "+
+			"resources in the test project, so unset %s or make the two the same",
+			envProjectID, p, EnvTestProjectID, want, envProjectID)
+	}
+	if err := os.Setenv(envProjectID, want); err != nil {
+		return nil, err
+	}
+
 	conf := config.Config{
 		AccessKey:   os.Getenv("DTCLOUD_ACCESS_KEY"),
 		SecretKey:   os.Getenv("DTCLOUD_SECRET_KEY"),
 		APIEndpoint: os.Getenv("DTCLOUD_API_URL"),
 		RegionID:    os.Getenv("DTCLOUD_REGION_ID"),
+		ProjectID:   want,
 	}
 	meta, _, err := conf.Client()
 	if err != nil {
 		return nil, err
 	}
-
-	projects, _, err := meta.DTClient().Project.ListProjects(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("reading the active project: %w", err)
-	}
-	want := TestProjectID()
-	if projects.LastProjectID != want {
-		return nil, fmt.Errorf(
-			"the API key is pointed at project %q (%s), not %s=%s; acceptance tests only "+
-				"create and delete resources in the test project",
-			projects.LastProject, projects.LastProjectID, EnvTestProjectID, want)
+	if got := meta.Project(); got.ID != want {
+		return nil, fmt.Errorf("configured for project %s, but the API works in %q (%s); acceptance "+
+			"tests only create and delete resources in the test project", want, got.Name, got.ID)
 	}
 	return meta, nil
 }
+
+// envProjectID is where the provider reads project_id from when the provider
+// block leaves it out, as test configurations do.
+const envProjectID = "DTCLOUD_PROJECT_ID"
 
 // TestProjectID returns the id of the project acceptance tests run in.
 func TestProjectID() string {
@@ -168,4 +184,36 @@ func RandSSHPublicKey(t *testing.T) string {
 		t.Fatalf("encoding an SSH key: %s", err)
 	}
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+}
+
+// RandTLSCert returns a self-signed certificate for commonName and its private
+// key, both PEM-encoded, valid for a day. Like RandSSHPublicKey it makes a
+// 2048-bit key where the test framework's helper makes a 1024-bit one.
+func RandTLSCert(t *testing.T, commonName string) (certificate, privateKey string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generating a TLS key: %s", err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
+	if err != nil {
+		t.Fatalf("generating a certificate serial number: %s", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: commonName},
+		DNSNames:              []string{commonName},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("creating a TLS certificate: %s", err)
+	}
+	certificate = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	privateKey = string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+	return certificate, privateKey
 }

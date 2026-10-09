@@ -18,6 +18,7 @@ func TestAccDtcloudRouter_serial(t *testing.T) {
 		"Router_disappears":             testAccDtcloudRouter_disappears,
 		"RouterInterface_basic":         testAccDtcloudRouterInterface_basic,
 		"RouterInterface_forceNew":      testAccDtcloudRouterInterface_forceNew,
+		"RouterInterface_ipAddress":     testAccDtcloudRouterInterface_ipAddress,
 		"RouterInterface_disappears":    testAccDtcloudRouterInterface_disappears,
 		"RouterStaticRoute_basic":       testAccDtcloudRouterStaticRoute_basic,
 		"RouterStaticRoute_update":      testAccDtcloudRouterStaticRoute_update,

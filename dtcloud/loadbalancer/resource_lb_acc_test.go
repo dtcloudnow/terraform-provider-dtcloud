@@ -3,6 +3,7 @@ package loadbalancer_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"testing"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -23,14 +24,17 @@ func TestAccDtcloudLB_serial(t *testing.T) {
 	t.Parallel()
 
 	acctest.RunSerialTests(t, map[string]func(t *testing.T){
-		"LB_basic":                  testAccDtcloudLB_basic,
-		"LB_update":                 testAccDtcloudLB_update,
-		"LB_disappears":             testAccDtcloudLB_disappears,
-		"LB_tree":                   testAccDtcloudLB_tree,
-		"LBBalancingPool_basic":     testAccDtcloudLBBalancingPool_basic,
-		"LBBalancingPool_update":    testAccDtcloudLBBalancingPool_update,
-		"LBListener_disappears_LB":  testAccDtcloudLBListener_disappears_LB,
-		"LB_upgradeFromLastRelease": testAccDtcloudLB_upgradeFromLastRelease,
+		"LB_basic":                        testAccDtcloudLB_basic,
+		"LB_update":                       testAccDtcloudLB_update,
+		"LB_disappears":                   testAccDtcloudLB_disappears,
+		"LB_tree":                         testAccDtcloudLB_tree,
+		"LBBalancingPool_basic":           testAccDtcloudLBBalancingPool_basic,
+		"LBBalancingPool_update":          testAccDtcloudLBBalancingPool_update,
+		"LBListener_disappears_LB":        testAccDtcloudLBListener_disappears_LB,
+		"LB_newFloatingIP":                testAccDtcloudLB_newFloatingIP,
+		"LBListener_insertHeaders":        testAccDtcloudLBListener_insertHeaders,
+		"LBBalancingPool_terminatedHTTPS": testAccDtcloudLBBalancingPool_terminatedHTTPS,
+		"LB_upgradeFromLastRelease":       testAccDtcloudLB_upgradeFromLastRelease,
 	})
 }
 
@@ -136,6 +140,73 @@ func testAccDtcloudLB_disappears(t *testing.T) {
 			},
 		},
 	})
+}
+
+// testAccDtcloudLB_newFloatingIP has a public address allocated with the load
+// balancer, which the destroy has to release: deleting a load balancer only
+// detaches its address. The VIP network reaches the public one through a
+// router, without which the address cannot be attached.
+func testAccDtcloudLB_newFloatingIP(t *testing.T) {
+	name := acctest.RandomName("lb")
+	flavorID := acctest.LBFlavorID(t)
+	externalNetworkID := acctest.ExternalNetworkID(t)
+	resourceName := "dtcloud_lb.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy: resource.ComposeTestCheckFunc(
+			acctest.CheckDestroy("dtcloud_lb", testAccLBExists),
+			testAccCheckLBFloatingIPReleased,
+		),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudLBConfig_newFloatingIP(name, flavorID, externalNetworkID),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccLBExists),
+					resource.TestMatchResourceAttr(resourceName, "floating_ip", ipv4Pattern),
+					resource.TestCheckResourceAttr(resourceName, "floating_ip_allocated", "true"),
+					resource.TestCheckResourceAttr(resourceName, "status", "Active"),
+				),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// Only the create that asked for "NEW" knows the address is its own,
+				// and the network it came from is not reported.
+				ImportStateVerifyIgnore: append([]string{"floating_ip_allocated", "external_network_id"}, lbImportIgnore...),
+			},
+		},
+	})
+}
+
+var ipv4Pattern = regexp.MustCompile(`^\d{1,3}(\.\d{1,3}){3}$`)
+
+// testAccCheckLBFloatingIPReleased fails if an address a load balancer
+// allocated is still in the project. Deleting it is the provider's job, and a
+// failure there is only a warning, so the destroy alone does not show it.
+func testAccCheckLBFloatingIPReleased(s *terraform.State) error {
+	meta, err := acctest.Meta()
+	if err != nil {
+		return err
+	}
+	rows, _, err := meta.DTClient().FloatingIps.List(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	for name, rs := range s.RootModule().Resources {
+		if rs.Type != "dtcloud_lb" || rs.Primary.Attributes["floating_ip_allocated"] != "true" {
+			continue
+		}
+		address := rs.Primary.Attributes["floating_ip"]
+		for _, row := range rows {
+			if row.IPAddress == address {
+				return fmt.Errorf("%s allocated %s, which was not released (elastic IP %s)", name, address, row.ID)
+			}
+		}
+	}
+	return nil
 }
 
 // testAccLBExists follows the resource's Read: a 404 and an answer without an
@@ -249,6 +320,25 @@ resource "dtcloud_lb" "test" {
   vip_network_id = dtcloud_network.test.id
 %[3]s}
 `, name, flavorID, extra)
+}
+
+func testAccDtcloudLBConfig_newFloatingIP(name, flavorID, externalNetworkID string) string {
+	return testAccDtcloudLBConfig(name, flavorID, fmt.Sprintf(`
+  floating_ip         = "NEW"
+  external_network_id = %[1]q
+
+  depends_on = [dtcloud_router_interface.test]
+`, externalNetworkID)) + fmt.Sprintf(`
+resource "dtcloud_router" "test" {
+  name                = %[1]q
+  external_network_id = %[2]q
+}
+
+resource "dtcloud_router_interface" "test" {
+  router_id  = dtcloud_router.test.id
+  network_id = dtcloud_network.test.id
+}
+`, name, externalNetworkID)
 }
 
 // testAccDtcloudLB_upgradeFromLastRelease applies a load balancer with the last

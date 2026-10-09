@@ -15,8 +15,9 @@ test:
 
 # Real API acceptance tests: they create and delete real resources. They need
 # DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_API_URL, DTCLOUD_REGION_ID and
-# DTCLOUD_TEST_PROJECT_ID, and refuse to run unless the key is pointed at that
-# project. Narrow a run with PKG and TESTS, e.g.
+# DTCLOUD_TEST_PROJECT_ID, and work only in that project: the provider is pointed
+# at it, and a DTCLOUD_PROJECT_ID naming another one stops the run. Narrow a run
+# with PKG and TESTS, e.g.
 #
 #   make testacc PKG=network TESTS=TestAccDtcloudNetwork_basic
 #

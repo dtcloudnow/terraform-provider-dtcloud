@@ -169,6 +169,50 @@ func LargerFlavorID(t *testing.T, current string) string {
 	return best
 }
 
+// EnvTestKubernetesMasterFlavor and EnvTestKubernetesWorkerFlavor name the
+// flavors of test Kubernetes clusters' nodes.
+const (
+	EnvTestKubernetesMasterFlavor = "DTCLOUD_TEST_K8S_MASTER_FLAVOR"
+	EnvTestKubernetesWorkerFlavor = "DTCLOUD_TEST_K8S_WORKER_FLAVOR"
+)
+
+// KubernetesFlavors returns the flavor names test Kubernetes clusters build their
+// control plane and worker nodes on. A cluster takes flavors by name, and the
+// platform refuses the smallest ones for the control plane, so the defaults are
+// named rather than picked by size: "medium" and "small", the ones the
+// kubernetes example uses. The environment variables override them. A name the
+// region does not offer skips the test.
+func KubernetesFlavors(t *testing.T) (master, worker string) {
+	t.Helper()
+	skipUnlessAcceptance(t)
+
+	master = strings.TrimSpace(os.Getenv(EnvTestKubernetesMasterFlavor))
+	if master == "" {
+		master = "medium"
+	}
+	worker = strings.TrimSpace(os.Getenv(EnvTestKubernetesWorkerFlavor))
+	if worker == "" {
+		worker = "small"
+	}
+
+	meta := metaOrFatal(t)
+	flavors, _, err := meta.DTClient().Flavor.ListFlavors(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("listing flavors: %s", err)
+	}
+	var names []string
+	for _, f := range flavors {
+		names = append(names, f.Name)
+	}
+	for _, name := range []string{master, worker} {
+		if !slices.Contains(names, name) {
+			t.Skipf("the region has no flavor named %q; set %s and %s to run this test",
+				name, EnvTestKubernetesMasterFlavor, EnvTestKubernetesWorkerFlavor)
+		}
+	}
+	return master, worker
+}
+
 // EnvTestLBFlavorID names the flavor test load balancers are built on.
 const EnvTestLBFlavorID = "DTCLOUD_TEST_LB_FLAVOR_ID"
 

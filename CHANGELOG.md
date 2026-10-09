@@ -93,6 +93,14 @@ BUG FIXES:
   resource/dtcloud_lb_balancing_pool: Creates and deletes on the same load
   balancer run one at a time. Run together, members could record each other's
   ids and balancing pools could be left half deleted.
+* resource/dtcloud_lb, resource/dtcloud_lb_listener, resource/dtcloud_lb_pool,
+  resource/dtcloud_lb_health_monitor, resource/dtcloud_lb_member,
+  resource/dtcloud_lb_balancing_pool: Destroying them after the load balancer
+  had been deleted outside Terraform waited about two minutes and then failed,
+  leaving them in state. They now count as deleted.
+* resource/dtcloud_router_interface: Destroying an interface that had been
+  detached outside Terraform failed with `RouterInterfaceNotFound`. It now counts
+  as detached.
 * resource/dtcloud_security_group: Renaming a group that has no description
   failed. A description of only spaces is refused at plan time.
 * resource/dtcloud_image: Setting `os_distro` on an image that did not have the

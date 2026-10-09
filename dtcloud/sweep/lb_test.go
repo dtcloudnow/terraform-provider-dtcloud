@@ -8,8 +8,9 @@ import (
 
 func init() {
 	resource.AddTestSweepers("dtcloud_lb", &resource.Sweeper{
-		Name: "dtcloud_lb",
-		F:    sweepLoadBalancers,
+		Name:         "dtcloud_lb",
+		Dependencies: []string{"dtcloud_kubernetes_cluster"},
+		F:            sweepLoadBalancers,
 	})
 }
 

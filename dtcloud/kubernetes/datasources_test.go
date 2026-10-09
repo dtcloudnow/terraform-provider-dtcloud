@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// TestAccDtcloudKubernetesDataSources reads back a cluster through every data
+// TestOfflineDtcloudKubernetesDataSources reads back a cluster through every data
 // source: by id and by name, in the list, and its credentials.
-func TestAccDtcloudKubernetesDataSources(t *testing.T) {
+func TestOfflineDtcloudKubernetesDataSources(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -66,9 +66,9 @@ data "dtcloud_kubernetes_kubeconfig" "admin" {
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_policyNameWithComma: the details report the
+// TestOfflineDtcloudKubernetesCluster_policyNameWithComma: the details report the
 // volume as "10 GB, <policy>", and a policy name may itself contain ", ".
-func TestAccDtcloudKubernetesCluster_policyNameWithComma(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_policyNameWithComma(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

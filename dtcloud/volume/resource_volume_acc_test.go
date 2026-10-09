@@ -184,6 +184,42 @@ func TestAccDtcloudVolume_fromSnapshot(t *testing.T) {
 	})
 }
 
+// TestAccDtcloudVolume_fromImage writes an image onto a new volume, which makes
+// it bootable and carries the image's details.
+func TestAccDtcloudVolume_fromImage(t *testing.T) {
+	name := acctest.RandomName("vol")
+	policy := acctest.StoragePolicy(t)
+	image := acctest.BootImage(t)
+	resourceName := "dtcloud_volume.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      acctest.CheckDestroy("dtcloud_volume", testAccVolumeExists),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudVolumeConfig_fromImage(name, image, policy),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccVolumeExists),
+					resource.TestCheckResourceAttr(resourceName, "image_id", image.ID),
+					resource.TestCheckResourceAttr(resourceName, "size", fmt.Sprint(image.MinDiskGB)),
+					resource.TestCheckResourceAttr(resourceName, "status", "available"),
+					resource.TestCheckResourceAttr(resourceName, "bootable", "true"),
+					resource.TestCheckResourceAttr(resourceName, "image_metadata.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "image_metadata.0.image_id", image.ID),
+				),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The source is a create-time argument the API does not report.
+				ImportStateVerifyIgnore: []string{"image_id"},
+			},
+		},
+	})
+}
+
 func TestAccDtcloudVolume_disappears(t *testing.T) {
 	name := acctest.RandomName("vol")
 	policy := acctest.StoragePolicy(t)
@@ -265,6 +301,18 @@ resource "dtcloud_volume" "restored" {
   source_snapshot_id = dtcloud_snapshot.source.id
 }
 `, name, policy)
+}
+
+// The volume is the image's smallest boot disk, the size a VM boots it on.
+func testAccDtcloudVolumeConfig_fromImage(name string, image acctest.Image, policy string) string {
+	return fmt.Sprintf(`
+resource "dtcloud_volume" "test" {
+  name           = %[1]q
+  size           = %[2]d
+  storage_policy = %[3]q
+  image_id       = %[4]q
+}
+`, name, image.MinDiskGB, policy, image.ID)
 }
 
 // Two candidate sources exist from the start, so switching the clone between

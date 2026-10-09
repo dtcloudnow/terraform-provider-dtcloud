@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // clusterConfig builds a cluster with the given version and the default
@@ -57,9 +57,9 @@ func clustersGone(api *fakeKubernetesAPI) resource.TestCheckFunc {
 	}
 }
 
-// TestAccDtcloudKubernetesCluster_lifecycle drives create → re-plan → resize
+// TestOfflineDtcloudKubernetesCluster_lifecycle drives create → re-plan → resize
 // → import → a version change, which builds a new cluster → destroy.
-func TestAccDtcloudKubernetesCluster_lifecycle(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_lifecycle(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -146,11 +146,11 @@ func TestAccDtcloudKubernetesCluster_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_importInfersFloatingIP: a control plane
+// TestOfflineDtcloudKubernetesCluster_importInfersFloatingIP: a control plane
 // node with a floating IP serves the API on it, which gives away both the
 // floating IP setting and the public network. Nothing but the kubeconfig may
 // differ after the import.
-func TestAccDtcloudKubernetesCluster_importInfersFloatingIP(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_importInfersFloatingIP(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -173,9 +173,9 @@ func TestAccDtcloudKubernetesCluster_importInfersFloatingIP(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_autoscaling sizes the default group with
+// TestOfflineDtcloudKubernetesCluster_autoscaling sizes the default group with
 // bounds, moves them, and hands the size back to worker_count.
-func TestAccDtcloudKubernetesCluster_autoscaling(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_autoscaling(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -230,10 +230,10 @@ func TestAccDtcloudKubernetesCluster_autoscaling(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_fixedGroupOnAutoscalingCluster: the create
+// TestOfflineDtcloudKubernetesCluster_fixedGroupOnAutoscalingCluster: the create
 // request cannot say "autoscaler installed, default group fixed", so the
 // provider fixes the group right after.
-func TestAccDtcloudKubernetesCluster_fixedGroupOnAutoscalingCluster(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_fixedGroupOnAutoscalingCluster(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -254,9 +254,9 @@ func TestAccDtcloudKubernetesCluster_fixedGroupOnAutoscalingCluster(t *testing.T
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_planTimeRules covers the combinations the
+// TestOfflineDtcloudKubernetesCluster_planTimeRules covers the combinations the
 // API takes and builds something else from, or refuses only half-way.
-func TestAccDtcloudKubernetesCluster_planTimeRules(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_planTimeRules(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -295,9 +295,9 @@ func TestAccDtcloudKubernetesCluster_planTimeRules(t *testing.T) {
 	}
 }
 
-// TestAccDtcloudKubernetesCluster_failedCreate: a create the platform fails
+// TestOfflineDtcloudKubernetesCluster_failedCreate: a create the platform fails
 // surfaces its fault, leaves the cluster tainted, and still destroys.
-func TestAccDtcloudKubernetesCluster_failedCreate(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_failedCreate(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -319,9 +319,9 @@ func TestAccDtcloudKubernetesCluster_failedCreate(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudKubernetesCluster_deletedOutsideTerraform: a cluster gone from
+// TestOfflineDtcloudKubernetesCluster_deletedOutsideTerraform: a cluster gone from
 // the platform drops out of state, and the next plan builds it again.
-func TestAccDtcloudKubernetesCluster_deletedOutsideTerraform(t *testing.T) {
+func TestOfflineDtcloudKubernetesCluster_deletedOutsideTerraform(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

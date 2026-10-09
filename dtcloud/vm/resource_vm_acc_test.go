@@ -9,6 +9,7 @@ import (
 	dtgo "github.com/dtcloudnow/dt-go/v26"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
+	sdkacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -191,6 +192,90 @@ func TestAccDtcloudVM_forceNew(t *testing.T) {
 	})
 }
 
+// TestAccDtcloudVM_complete boots a machine that gets its credentials from
+// user_data, on a pinned address behind groups of its own. The groups and the
+// address then change in place, on the port the machine already has.
+func TestAccDtcloudVM_complete(t *testing.T) {
+	vm := newTestAccVM(t)
+	resourceName := "dtcloud_vm.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      testAccCheckVMDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudVMConfig_complete(vm, "10.40.0.20", "dtcloud_security_group.a.id"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccVMExists),
+					resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
+					resource.TestCheckResourceAttr(resourceName, "key_name", ""),
+					resource.TestCheckResourceAttr(resourceName, "user_data", testAccVMUserData),
+					resource.TestCheckResourceAttr(resourceName, "primary_ip", "10.40.0.20"),
+					resource.TestCheckResourceAttr(resourceName, "network.0.fixed_ip.0.ip_address", "10.40.0.20"),
+					resource.TestCheckResourceAttr(resourceName, "network.0.security_groups.#", "1"),
+					resource.TestCheckResourceAttrPair(resourceName, "network.0.security_groups.0", "dtcloud_security_group.a", "id"),
+				),
+			},
+			{
+				Config: testAccDtcloudVMConfig_complete(vm, "10.40.0.21", "dtcloud_security_group.a.id, dtcloud_security_group.b.id"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "primary_ip", "10.40.0.21"),
+					resource.TestCheckResourceAttr(resourceName, "network.0.fixed_ip.0.ip_address", "10.40.0.21"),
+					resource.TestCheckResourceAttr(resourceName, "network.0.security_groups.#", "2"),
+					resource.TestCheckTypeSetElemAttrPair(resourceName, "network.0.security_groups.*", "dtcloud_security_group.a", "id"),
+					resource.TestCheckTypeSetElemAttrPair(resourceName, "network.0.security_groups.*", "dtcloud_security_group.b", "id"),
+				),
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: vmImportIgnore,
+			},
+		},
+	})
+}
+
+// TestAccDtcloudVM_script boots a machine that gets its credentials from a
+// script block, the platform's own way of writing the first-boot setup. The
+// guest itself is not reached, so this proves the platform takes the block.
+func TestAccDtcloudVM_script(t *testing.T) {
+	vm := newTestAccVM(t)
+	password := "Tf1-" + sdkacctest.RandStringFromCharSet(16, sdkacctest.CharSetAlphaNum)
+	resourceName := "dtcloud_vm.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:          func() { acctest.PreCheck(t) },
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      testAccCheckVMDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDtcloudVMConfig_script(vm, password),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					acctest.CheckExists(resourceName, testAccVMExists),
+					resource.TestCheckResourceAttr(resourceName, "status", "ACTIVE"),
+					resource.TestCheckResourceAttr(resourceName, "key_name", ""),
+					resource.TestCheckResourceAttr(resourceName, "script.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "script.0.os", "linux"),
+					resource.TestCheckResourceAttr(resourceName, "script.0.username", "tfacc"),
+				),
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: vmImportIgnore,
+			},
+		},
+	})
+}
+
 func TestAccDtcloudVM_disappears(t *testing.T) {
 	vm := newTestAccVM(t)
 	resourceName := "dtcloud_vm.test"
@@ -340,6 +425,84 @@ resource "dtcloud_vm" "test" {
   }
 }
 `, name, flavorID, state, keyName, vm.image.ID, vm.image.MinDiskGB, vm.policy)
+}
+
+// testAccVMUserData is cloud-init the guest can run without reaching anything.
+const testAccVMUserData = "#cloud-config\nruncmd:\n  - echo tf-acc-test > /tmp/tf-acc-test\n"
+
+// testAccDtcloudVMConfig_complete builds the machine with user_data and no key,
+// pinned to address and behind groups, a comma-separated list of references.
+// Both groups exist from the start, so changing groups changes only the port.
+func testAccDtcloudVMConfig_complete(vm testAccVM, address, groups string) string {
+	return testAccDtcloudVMConfig_base(vm) + fmt.Sprintf(`
+resource "dtcloud_security_group" "a" {
+  name = "%[1]s-a"
+}
+
+resource "dtcloud_security_group" "b" {
+  name = "%[1]s-b"
+}
+
+resource "dtcloud_vm" "test" {
+  name      = %[1]q
+  flavor_id = %[2]q
+  user_data = %[3]q
+
+  network {
+    uuid            = dtcloud_network.test.id
+    security_groups = [%[4]s]
+
+    fixed_ip {
+      ip_address = %[5]q
+    }
+  }
+
+  block_device {
+    boot_index            = 0
+    source_type           = "image"
+    destination_type      = "volume"
+    device_type           = "disk"
+    uuid                  = %[6]q
+    volume_size           = %[7]d
+    volume_type           = %[8]q
+    delete_on_termination = true
+  }
+}
+`, vm.name, vm.flavorID, testAccVMUserData, groups, address, vm.image.ID, vm.image.MinDiskGB, vm.policy)
+}
+
+// testAccDtcloudVMConfig_script builds the machine with a script block and no
+// key. A Linux image needs username, hostname and disable_root as well.
+func testAccDtcloudVMConfig_script(vm testAccVM, password string) string {
+	return testAccDtcloudVMConfig_base(vm) + fmt.Sprintf(`
+resource "dtcloud_vm" "test" {
+  name      = %[1]q
+  flavor_id = %[2]q
+
+  script {
+    os           = "linux"
+    username     = "tfacc"
+    password     = %[3]q
+    hostname     = %[1]q
+    disable_root = true
+  }
+
+  network {
+    uuid = dtcloud_network.test.id
+  }
+
+  block_device {
+    boot_index            = 0
+    source_type           = "image"
+    destination_type      = "volume"
+    device_type           = "disk"
+    uuid                  = %[4]q
+    volume_size           = %[5]d
+    volume_type           = %[6]q
+    delete_on_termination = true
+  }
+}
+`, vm.name, vm.flavorID, password, vm.image.ID, vm.image.MinDiskGB, vm.policy)
 }
 
 // TestAccDtcloudVM_upgradeFromLastRelease applies a machine with the last

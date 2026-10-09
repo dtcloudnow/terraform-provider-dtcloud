@@ -8,13 +8,15 @@ import (
 )
 
 // TestAccDtcloudVMDataSource_basic reads a machine back by id, finds it in the
-// list, and reads its history, which has at least the create in it.
+// list, and reads its history, which has at least the create in it, and one
+// entry of it in full.
 func TestAccDtcloudVMDataSource_basic(t *testing.T) {
 	vm := newTestAccVM(t)
 	resourceName := "dtcloud_vm.test"
 	byID := "data.dtcloud_vm.test"
 	listName := "data.dtcloud_vms.all"
 	history := "data.dtcloud_vm_history.test"
+	entry := "data.dtcloud_vm_history_entry.first"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:          func() { acctest.PreCheck(t) },
@@ -34,6 +36,11 @@ data "dtcloud_vms" "all" {
 data "dtcloud_vm_history" "test" {
   vm_id = dtcloud_vm.test.id
 }
+
+data "dtcloud_vm_history_entry" "first" {
+  vm_id      = dtcloud_vm.test.id
+  history_id = data.dtcloud_vm_history.test.entries[0].id
+}
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrPair(byID, "name", resourceName, "name"),
@@ -44,6 +51,11 @@ data "dtcloud_vm_history" "test" {
 					resource.TestCheckTypeSetElemAttrPair(listName, "vms.*.id", resourceName, "id"),
 					acctest.CheckListNotEmpty(history, "entries"),
 					resource.TestCheckResourceAttrSet(history, "entries.0.activity"),
+					resource.TestCheckResourceAttrPair(entry, "activity", history, "entries.0.activity"),
+					resource.TestCheckResourceAttrPair(entry, "date_and_time", history, "entries.0.date_and_time"),
+					resource.TestCheckResourceAttrPair(entry, "initiator", history, "entries.0.initiator"),
+					// Only the single-entry endpoint reports how the action ended.
+					resource.TestCheckResourceAttrSet(entry, "status"),
 				),
 			},
 		},
