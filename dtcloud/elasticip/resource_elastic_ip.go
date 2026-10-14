@@ -14,10 +14,8 @@ import (
 )
 
 // ResourceDtcloudElasticIP allocates a public address and points it at a port.
-// Create allocates, update associates and disassociates, delete releases.
-//
-// `port_id` is the association and the only argument that writes it. Moving the
-// address is an in-place update; it is never released to change what it points at.
+// port_id is the association; moving the address is an in-place update, never
+// a release.
 func ResourceDtcloudElasticIP() *schema.Resource {
 	return &schema.Resource{
 		Description: "Allocates a public (elastic) IP address and, optionally, points it at a port.",

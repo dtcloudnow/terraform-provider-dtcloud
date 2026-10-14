@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
@@ -16,10 +17,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// regionMetadata is the part of the response the typed struct leaves out.
-// ListRegionsResponse carries id and name; the API also reports which services
-// a region offers, decoded here from the raw body.
-type regionMetadata struct {
+// regionsPath is the endpoint dt-go's ListRegions calls. It is requested here
+// directly because ListRegions also points the shared client at the first
+// region listed, which would send every later call of the run there.
+const regionsPath = "/openstack/regions"
+
+// regionList is the response, with the services a region offers, which dt-go's
+// typed ListRegionsResponse leaves out.
+type regionList struct {
 	Regions []struct {
 		ID       int    `json:"id"`
 		Name     string `json:"name"`
@@ -71,35 +76,33 @@ func DataSourceDtcloudRegions() *schema.Resource {
 func dataSourceDtcloudRegionsRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 
-	regions, body, err := client.Region.ListRegions(ctx)
+	req, err := client.NewRequest(ctx, http.MethodGet, regionsPath, nil)
 	if err != nil {
 		return diag.Errorf("Error listing regions: %s", err)
 	}
-
-	// The typed response is the source of truth for id and name; the raw body
-	// only fills in what the type does not carry. If it cannot be decoded the
-	// data source still works, just without the service list.
-	services := map[int][]string{}
-	var meta2 regionMetadata
-	if err := json.Unmarshal([]byte(body), &meta2); err == nil {
-		for _, r := range meta2.Regions {
-			names := make([]string, 0, len(r.Metadata.ServiceAvailability))
-			for name, available := range r.Metadata.ServiceAvailability {
-				if available {
-					names = append(names, name)
-				}
-			}
-			sort.Strings(names)
-			services[r.ID] = names
-		}
+	body, err := client.Do(ctx, req, nil)
+	if err != nil {
+		return diag.Errorf("Error listing regions: %s", err)
+	}
+	var regions regionList
+	if err := json.Unmarshal([]byte(body), &regions); err != nil {
+		return diag.Errorf("Error decoding the region list: %s", err)
 	}
 
 	out := make([]interface{}, 0, len(regions.Regions))
 	ids := make([]interface{}, 0, len(regions.Regions))
 	key := make([]string, 0, len(regions.Regions))
 	for _, r := range regions.Regions {
-		available := make([]interface{}, 0, len(services[r.ID]))
-		for _, s := range services[r.ID] {
+		// Only the services reported as available, sorted.
+		names := make([]string, 0, len(r.Metadata.ServiceAvailability))
+		for name, available := range r.Metadata.ServiceAvailability {
+			if available {
+				names = append(names, name)
+			}
+		}
+		sort.Strings(names)
+		available := make([]interface{}, 0, len(names))
+		for _, s := range names {
 			available = append(available, s)
 		}
 		out = append(out, map[string]interface{}{

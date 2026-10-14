@@ -13,12 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBListener manages a listener on a load balancer. The id is
-// `<lb-id>:<listener-id>`, because every listener call is scoped to its load
-// balancer and the listener id alone cannot address it.
-//
-// Read goes through the list endpoint rather than the details one: the list is
-// typed where details is not, and finding the entry costs one call either way.
+// ResourceDtcloudLBListener manages a listener (id `<lb-id>:<listener-id>`,
+// since listener calls are scoped to the load balancer). Read uses the typed
+// list endpoint.
 func ResourceDtcloudLBListener() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a listener on a load balancer: the protocol and port it accepts connections on.",
@@ -77,10 +74,11 @@ func ResourceDtcloudLBListener() *schema.Resource {
 				Description: "Maximum number of concurrent connections.",
 			},
 			"default_pool_id": {
-				Type:        schema.TypeString,
-				Optional:    true,
-				Computed:    true,
-				Description: "Pool that receives traffic when no other rule matches.",
+				Type:             schema.TypeString,
+				Optional:         true,
+				Computed:         true,
+				DiffSuppressFunc: sameBareID,
+				Description:      "Pool that receives traffic when no other rule matches.",
 			},
 			"allowed_cidrs": {
 				Type:        schema.TypeList,

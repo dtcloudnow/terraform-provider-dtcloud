@@ -9,10 +9,8 @@ import (
 )
 
 func main() {
-	// Terraform runs this binary with no arguments and talks to it over gRPC. A
-	// recognised first argument means a person ran it directly. Anything
-	// unrecognised falls through to the plugin, so Terraform's own flags are
-	// never intercepted.
+	// Terraform runs this binary without arguments over gRPC. A known first
+	// argument means a person ran it; anything else goes to the plugin.
 	if len(os.Args) > 1 && (os.Args[1] == "configure" || os.Args[1] == "-configure") {
 		os.Exit(setup.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}

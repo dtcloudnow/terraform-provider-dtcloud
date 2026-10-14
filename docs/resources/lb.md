@@ -54,7 +54,7 @@ plan-time error.
 - `description` (String) Free-text description. Can be changed in place.
 - `enabled` (Boolean) Whether the load balancer is administratively enabled.
 - `external_network_id` (String) Public network to allocate the address on when `floating_ip` is `NEW`. Changing this forces a new resource to be created.
-- `floating_ip` (String) Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP attaches that one, which outlives the load balancer. Reported back as the address either way. Changing this forces a new resource to be created.
+- `floating_ip` (String) Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP that Terraform does not manage attaches that one, which outlives the load balancer; for a `dtcloud_elastic_ip` in the same configuration, set its `port_id` to `vip_port_id` instead. Reported back as the address either way. Changing this forces a new resource to be created.
 - `network_type` (String) Network type. The API currently accepts only `Virtual`. Changing this forces a new resource to be created.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `vip_address` (String) Specific VIP address to request. Allocated by the platform when omitted. Changing this forces a new resource to be created.
@@ -102,10 +102,21 @@ Read-Only:
 * **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id`
   allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on
   the platform, so the provider releases it too -- it counts against the public IP quota. The
-  address of an existing, unassigned elastic IP attaches that one instead, and it outlives the load
-  balancer. Either way `floating_ip` then holds the address. The provider checks the address before
+  address of an existing, unassigned elastic IP that Terraform does not manage attaches that one
+  instead, and it outlives the load balancer. Either way `floating_ip` then holds the address. The provider checks the address before
   creating anything, because the API only finds out it is missing after the load balancer exists.
   The VIP's network needs a router to the public network, as for any floating IP.
+* **An elastic IP from the same configuration goes the other way round.** Do not put the address of
+  a `dtcloud_elastic_ip` into `floating_ip`: the elastic IP resource also manages what its address
+  is attached to, and would detach it from the load balancer on the next apply. Point the elastic IP
+  at the load balancer instead:
+
+  ```terraform
+  resource "dtcloud_elastic_ip" "lb" {
+    floating_network_id = var.external_network_id
+    port_id             = dtcloud_lb.web.vip_port_id
+  }
+  ```
 * **Moving a public address later.** `floating_ip` is fixed at creation. To attach, swap or remove
   one on an existing load balancer, use `dtcloud_elastic_ip` with
   `port_id = dtcloud_lb.<name>.vip_port_id` instead.

@@ -1,13 +1,7 @@
-// Package volume implements the dtcloud_volume resource and its data sources.
-//
-// A volume exists on its own; attaching one to a VM is
-// dtcloud_vm_volume_attachment, which has its own lifecycle since a volume moves
-// between machines without changing. This package owns creation, sizing and
-// retyping only.
-//
-// Two API behaviours shape it: the create paths answer with different id keys
-// (see createdVolumeID), and extend and retype leave the volume at rest still
-// reporting the old value, so waits compare the value rather than the status.
+// Package volume implements dtcloud_volume and its data sources: creation,
+// sizing and retyping. Attachment is dtcloud_vm_volume_attachment. The create
+// paths return the id under different keys, and extend and retype keep
+// reporting the old value for a while, so waits compare the value.
 package volume
 
 import (

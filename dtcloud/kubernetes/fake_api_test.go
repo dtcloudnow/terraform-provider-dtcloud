@@ -53,25 +53,20 @@ type fakeCluster struct {
 	deleted bool
 	// failNext makes the running operation end in failure.
 	failNext bool
+	// shown is reported instead of Status for shownReads more detail reads.
+	shown      string
+	shownReads int
 }
 
 type fakeVersion struct {
 	Version string
 }
 
-// fakeKubernetesAPI stands in for the cluster routes, and the two network
-// routes the provider reads.
-//
-// What it reproduces, because the provider depends on it:
-//   - the create body's validation, the API's own rules on autoscaling, and its
-//     error texts;
-//   - asynchrony: a request is answered at once and the cluster reports
-//     *_IN_PROGRESS for a number of reads, with the old node lists, before the
-//     result shows;
-//   - that the platform takes a change in the middle of another one. It does
-//     not refuse; it records the request in changesWhileBusy, which a test
-//     asserts stays empty;
-//   - the 404 the platform answers for a missing cluster, in Magnum's shape.
+// fakeKubernetesAPI stands in for the cluster routes and the two network routes
+// the provider reads. It reproduces the create validation and error texts,
+// asynchronous changes (*_IN_PROGRESS for a few reads), the 404 for a missing
+// cluster, and that the platform accepts a change during another one --
+// recorded in changesWhileBusy, which tests assert stays empty.
 type fakeKubernetesAPI struct {
 	mu       sync.Mutex
 	clusters map[string]*fakeCluster
@@ -83,6 +78,9 @@ type fakeKubernetesAPI struct {
 	buildReads int
 	// failCreates makes every new cluster end in CREATE_FAILED.
 	failCreates bool
+	// staleReads is how many detail reads still show the previous status after a
+	// request, as the platform does for a few seconds.
+	staleReads int
 
 	creates          int
 	kubeconfigs      int
@@ -203,6 +201,9 @@ func (f *fakeKubernetesAPI) mutating(c *fakeCluster, what string) {
 
 // begin starts an operation on a cluster.
 func (f *fakeKubernetesAPI) begin(c *fakeCluster, status, finish string) {
+	if f.staleReads > 0 {
+		c.shown, c.shownReads = c.Status, f.staleReads
+	}
 	c.Status = status
 	c.finish = finish
 	c.busy = f.buildReads
@@ -326,7 +327,7 @@ func (f *fakeKubernetesAPI) create(w http.ResponseWriter, r *http.Request) {
 	}
 	f.lastCreate = body
 
-	// The Joi schema, abortEarly off: every problem in one message.
+	// The API validates the whole body and reports every problem in one message.
 	var problems []string
 	for _, k := range []string{"kubernetesVersion", "clusterName", "sshKey", "networkId", "networkSubnetId", "externalNetworkId", "masterFlavor", "workerFlavor", "storagePolicy"} {
 		if s, _ := body[k].(string); s == "" {
@@ -412,8 +413,13 @@ func (f *fakeKubernetesAPI) details(w http.ResponseWriter, id string) {
 			masters = g.NodeCount
 		}
 	}
+	status := c.Status
+	if c.shownReads > 0 {
+		c.shownReads--
+		status = c.shown
+	}
 	info := map[string]any{
-		"id": c.ID, "name": c.Name, "kubernetesVersion": f.reportedVersion(c), "status": c.Status,
+		"id": c.ID, "name": c.Name, "kubernetesVersion": f.reportedVersion(c), "status": status,
 		"sshKey": c.KeyName, "network": f.networkText(c),
 		"containerVolume": fmt.Sprintf("%d GB, %s", c.Volume, c.Policy),
 		"autoScaling":     boolLabel(c.Autoscaling),

@@ -12,16 +12,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBMember manages one back-end member of a pool. The id is
-// `<lb-id>:<pool-id>:<member-id>`.
-//
-// One resource per member rather than the batch endpoint, which replaces the
-// whole set and would leave two resources owning the same list.
-//
-// The member list reports only id, name, state and address, so weight, monitor
-// overrides and the backup flag are write-only. `protocol_port` is ForceNew:
-// import a member only when its port matches the pool's. `name` is write-only
-// too — the list reports the VM's name, which is kept under `vm_name`.
+// ResourceDtcloudLBMember manages one pool member (id
+// `<lb-id>:<pool-id>:<member-id>`), rather than the batch endpoint that
+// replaces the whole set. Weight, monitor overrides, backup and name are
+// write-only; protocol_port is ForceNew.
 func ResourceDtcloudLBMember() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages one back-end member of a pool: a machine, the port it serves on, and its share of the traffic.",
@@ -43,11 +37,12 @@ func ResourceDtcloudLBMember() *schema.Resource {
 				Description:  "ID of the load balancer.",
 			},
 			"pool_id": {
-				Type:         schema.TypeString,
-				Required:     true,
-				ForceNew:     true,
-				ValidateFunc: validation.NoZeroValues,
-				Description:  "ID of the pool this member belongs to.",
+				Type:             schema.TypeString,
+				Required:         true,
+				ForceNew:         true,
+				ValidateFunc:     validation.NoZeroValues,
+				DiffSuppressFunc: sameBareID,
+				Description:      "ID of the pool this member belongs to: `dtcloud_lb_pool.<name>.pool_id`, or its `id`.",
 			},
 			"address": {
 				Type:         schema.TypeString,
@@ -222,11 +217,8 @@ func resourceDtcloudLBMemberRead(ctx context.Context, d *schema.ResourceData, me
 		d.Set("state", m.State)
 		d.Set("address", m.IPAddress)
 
-		// compute_server_id is ForceNew and the member list does not report it, so an
-		// import would land with it empty and the next plan would propose a rebuild.
-		// The candidate lookup lists every VM with a port on the network along with
-		// its addresses, and the member's address is known. Import only: it costs two
-		// extra calls.
+		// compute_server_id is ForceNew and not reported, so on import it is found by
+		// the member's address among the network's VMs (two extra calls, import only).
 		if d.Get("compute_server_id").(string) == "" {
 			if id := resolveMemberComputeServerID(ctx, client, lbID, m.IPAddress); id != "" {
 				d.Set("compute_server_id", id)

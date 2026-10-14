@@ -86,8 +86,10 @@ type fakeVol struct {
 
 // fakeVMAPI stands in for the VM routes.
 type fakeVMAPI struct {
-	mu  sync.Mutex
-	vms map[string]*fakeVM
+	// groupUpdates counts the requests that set a port's security groups.
+	groupUpdates int
+	mu           sync.Mutex
+	vms          map[string]*fakeVM
 
 	// buildPolls is how many BUILD responses a new VM returns before ACTIVE.
 	buildPolls int
@@ -296,11 +298,9 @@ func (f *fakeVMAPI) create(w http.ResponseWriter, r *http.Request) {
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"id": id})
 }
 
-// bootVolumes builds a volume per mapping, listed the way the platform lists
-// them: disks before cdroms, each in the order of the request, whichever of them
-// boots. The one that boots (boot_index 0) reports 20 GB on the "standard"
-// policy, as it always has here, so that tests written against that keep their
-// meaning.
+// bootVolumes builds one volume per mapping, listed like the platform: disks
+// before cdroms, in request order. The boot volume (boot_index 0) reports
+// 20 GB on "standard", which existing tests rely on.
 func bootVolumes(name string, mapping []struct {
 	BootIndex           int     `json:"boot_index"`
 	VolumeSize          int     `json:"volume_size"`
@@ -565,8 +565,11 @@ func (f *fakeVMAPI) listIfaces(w http.ResponseWriter, id string) {
 	var out []map[string]any
 	if !f.withVM(w, id, func(v *fakeVM) {
 		for _, i := range v.ifaces {
-			groups := make([]map[string]any, 0, len(i.SecGroups))
-			for _, g := range i.SecGroups {
+			// The platform lists groups in its own order, not the request's.
+			ids := append([]string(nil), i.SecGroups...)
+			sort.Sort(sort.Reverse(sort.StringSlice(ids)))
+			groups := make([]map[string]any, 0, len(ids))
+			for _, g := range ids {
 				groups = append(groups, map[string]any{"id": g, "name": g + "-name"})
 			}
 			out = append(out, map[string]any{
@@ -799,6 +802,7 @@ func (f *fakeVMAPI) updateIface(w http.ResponseWriter, r *http.Request, id, port
 		for _, i := range v.ifaces {
 			if i.PortID == portID {
 				i.SecGroups = body.SecurityGroups
+				f.groupUpdates++
 				i.PrimaryIP = pinnedOr(*body.FixedIps, i.PrimaryIP)
 			}
 		}

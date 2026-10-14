@@ -159,10 +159,9 @@ func TestAccDtcloudVMNetworkInterface_disappears(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudElasticIP_associate gives a machine a public address and
-// takes it away again, without releasing it. The machine's network has to
-// reach the external network through a router for that to be allowed. It sits
-// here rather than with the other elastic IP tests because it needs a machine.
+// TestAccDtcloudElasticIP_associate attaches a public address to a machine and
+// detaches it without releasing it. It lives here because it needs a machine,
+// whose network needs a router to the external network.
 func TestAccDtcloudElasticIP_associate(t *testing.T) {
 	vm := newTestAccVM(t)
 	externalNetworkID := acctest.ExternalNetworkID(t)

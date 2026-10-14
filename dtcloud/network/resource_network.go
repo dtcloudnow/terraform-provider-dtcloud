@@ -15,19 +15,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudNetwork manages a network and, when IPAM is on, its subnet.
-//
-// In place: `name`, and the subnet's `gateway_ip`, `no_gateway`, `enable_dhcp`,
-// `dns_nameservers` and `allocation_pools`. `ipam_enabled` and `cidr` are
-// ForceNew.
-//
-// `gateway_ip` alone cannot say "no gateway": left out, the platform picks one.
-// `no_gateway` says it. The create route does not take a null gateway, so a
-// network created without one gets it removed by a subnet update right after.
-//
-// The subnet update takes all four fields at once, so Update sends the complete
-// set and Read has to recover every one — a field it missed would go back empty
-// on the next unrelated change.
+// ResourceDtcloudNetwork manages a network and, with IPAM, its subnet. name and
+// the subnet settings change in place; ipam_enabled and cidr are ForceNew.
+// no_gateway removes the gateway (create cannot, so an update follows). The
+// subnet update takes all fields at once, so Read must recover every one.
 func ResourceDtcloudNetwork() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a network and, when IPAM is enabled, the subnet inside it.",

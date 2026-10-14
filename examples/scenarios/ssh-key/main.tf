@@ -6,14 +6,15 @@ terraform {
   }
 }
 
-# Credentials and region are best supplied via environment variables so they
-# never end up in committed HCL:
+# Credentials, region and endpoint come from the environment, or from running
+# `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_API_URL=<your DT Cloud API base URL, ending in /api/v1>
-#   export DTCLOUD_REGION_ID=<region/server id>
-# Required when the key reaches more than one project in the region; the
-# provider's error lists them. Pass it with -var or in terraform.tfvars.
+#   export DTCLOUD_API_URL=<DT Cloud API base URL, ending in /api/v1>
+#   export DTCLOUD_REGION_ID=<region id>
+#
+# project_id is required when the key reaches more than one project in the
+# region; the provider's error lists them.
 variable "project_id" {
   type    = string
   default = null

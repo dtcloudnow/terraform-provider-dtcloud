@@ -385,12 +385,11 @@ func (f *fakeSnapshotAPI) update(w http.ResponseWriter, r *http.Request, id stri
 		return
 	}
 
-	// Three distinct requests, which is why dt-go needs an explicit way to send a
-	// null:
+	// Three distinct requests, hence dt-go's explicit null:
 	//
-	//	field absent -> leave it alone
-	//	""           -> rejected
-	//	null         -> cleared
+	// 	field absent -> leave it alone
+	// 	""           -> rejected
+	// 	null         -> cleared
 
 	if raw, sent := body["name"]; sent {
 		name, ok := raw.(string)

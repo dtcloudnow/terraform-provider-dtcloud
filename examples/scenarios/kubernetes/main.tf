@@ -6,16 +6,15 @@ terraform {
   }
 }
 
-# Credentials, region and endpoint come from the environment. `api_endpoint` is
-# required: the provider will not guess which environment to build in.
+# Credentials, region and endpoint come from the environment, or from running
+# `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_API_URL=<your DT Cloud API base URL, ending in /api/v1>
-#   export DTCLOUD_REGION_ID=<region/server id>
+#   export DTCLOUD_API_URL=<DT Cloud API base URL, ending in /api/v1>
+#   export DTCLOUD_REGION_ID=<region id>
 #
-# Or run `terraform-provider-dtcloud configure` once and drop them all.
-# Required when the key reaches more than one project in the region; the
-# provider's error lists them. Pass it with -var or in terraform.tfvars.
+# project_id is required when the key reaches more than one project in the
+# region; the provider's error lists them.
 variable "project_id" {
   type    = string
   default = null
@@ -67,6 +66,9 @@ resource "dtcloud_router_interface" "k8s" {
   network_id = dtcloud_network.k8s.id
 }
 
+# The storage policies this project can create disks on.
+data "dtcloud_storage_policies" "available" {}
+
 resource "dtcloud_kubernetes_cluster" "apps" {
   name               = "apps"
   kubernetes_version = var.kubernetes_version
@@ -79,7 +81,7 @@ resource "dtcloud_kubernetes_cluster" "apps" {
   worker_floating_ip_disabled = true
 
   master_flavor         = "medium"
-  storage_policy        = "default"
+  storage_policy        = data.dtcloud_storage_policies.available.names[0]
   container_volume_size = 10
 
   # The autoscaler is installed now or never; it costs nothing until a group

@@ -2,11 +2,8 @@ package loadbalancer
 
 import "testing"
 
-// TestBareID pins the rule that a child resource may be pointed at a sibling by
-// either form of its id. A sibling's Terraform id carries its parents' in front
-// of it, and the endpoints refuse anything but the bare UUID -- so writing the
-// natural `listener_id = dtcloud_lb_listener.x.id` used to reach the platform as
-// "<lb-id>:<listener-id>" and come back as "Value should be UUID format".
+// TestBareID: a child may name a sibling by either form of its id. Terraform ids
+// carry the parents' ids, while the endpoints accept only the bare UUID.
 func TestBareID(t *testing.T) {
 	cases := map[string]string{
 		"bare":                "1cebc935-48b6-41cd-8682-d3f624def0b6",

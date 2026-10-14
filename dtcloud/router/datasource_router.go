@@ -10,16 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudRouter looks up one router by id.
-//
-// Use it to reference a router Terraform did not create — attaching a network
-// to it, or reading the address its gateway holds. Declaring such a router as a
-// resource instead would hand Terraform ownership of it, and a later destroy
-// would take down whatever else is behind it.
-//
-// It reads the details endpoint, so the external network is reported by id,
-// exactly as on the resource. dtcloud_routers reads a different endpoint that
-// reports the same network by name.
+// DataSourceDtcloudRouter looks up a router by id, for referencing one
+// Terraform does not own. It reports the external network by id, like the
+// resource; dtcloud_routers reports it by name.
 func DataSourceDtcloudRouter() *schema.Resource {
 	s := map[string]*schema.Schema{
 		"id": {

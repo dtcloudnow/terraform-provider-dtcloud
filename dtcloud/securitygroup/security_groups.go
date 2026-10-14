@@ -1,14 +1,8 @@
-// Package securitygroup implements the dtcloud_security_group and
-// dtcloud_security_group_rule resources and their data sources.
-//
-// Rules are a separate resource: they are only ever created or destroyed, and as
-// blocks on the group every rule change would read as a change to the group.
-//
-// The two read endpoints disagree. The details endpoint renders rules for
-// display and none of it converts back into a rule, so the group exposes them as
-// a read-only snapshot and the rule resource reads the raw endpoint.
-//
-// Every route here is synchronous, so there are no waiters.
+// Package securitygroup implements dtcloud_security_group,
+// dtcloud_security_group_rule and their data sources. Rules are a separate
+// resource since they are only created or destroyed. The details endpoint
+// renders rules for display, so the rule resource reads the raw endpoint.
+// All routes are synchronous.
 package securitygroup
 
 import (

@@ -115,17 +115,9 @@
   tr: |-
     `floating_ip` `NEW` olduğunda adresin ayrılacağı public ağ.
 - en: |-
-    Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP attaches that one, which outlives the load balancer. Reported back as the address either way.
-  tr: |-
-    Yük dengeleyicinin VIP'ine bağlanan public adres. `NEW`, `external_network_id` üzerinde yeni bir adres ayırır ve yük dengeleyici silinince onu serbest bırakır. Var olan ve atanmamış bir elastic IP'nin adresi yazılırsa o bağlanır ve yük dengeleyiciden sonra da yaşar. Her iki durumda da adres olarak geri bildirilir.
-- en: |-
     Whether `floating_ip` was allocated for this load balancer (`NEW`), and so is released with it.
   tr: |-
     `floating_ip`'in bu yük dengeleyici için ayrılıp ayrılmadığı (`NEW`); ayrıldıysa onunla birlikte serbest bırakılır.
-- en: |-
-    **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id` allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on the platform, so the provider releases it too -- it counts against the public IP quota. The address of an existing, unassigned elastic IP attaches that one instead, and it outlives the load balancer. Either way `floating_ip` then holds the address. The provider checks the address before creating anything, because the API only finds out it is missing after the load balancer exists. The VIP's network needs a router to the public network, as for any floating IP.
-  tr: |-
-    **Oluştururken public adres.** `floating_ip = "NEW"`, `external_network_id` ile birlikte bir adres ayırır ve VIP'e bağlar. Yük dengeleyiciyi silmek platformda adresi yalnızca ayırır; adres public IP kotasından saydığı için provider onu da serbest bırakır. Bunun yerine var olan ve atanmamış bir elastic IP'nin adresi yazılırsa o bağlanır ve yük dengeleyiciden sonra da yaşar. Her iki durumda da `floating_ip` sonrasında adresi tutar. Provider adresi hiçbir şey oluşturmadan önce denetler, çünkü API adresin olmadığını ancak yük dengeleyici oluştuktan sonra fark eder. Her kayan IP'de olduğu gibi VIP'in ağının public ağa giden bir yönlendiricisi olmalıdır.
 - en: |-
     **Moving a public address later.** `floating_ip` is fixed at creation. To attach, swap or remove one on an existing load balancer, use `dtcloud_elastic_ip` with `port_id = dtcloud_lb.<name>.vip_port_id` instead.
   tr: |-
@@ -138,3 +130,15 @@
     ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
   tr: |-
     Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    Public address for the load balancer, attached to its VIP. `NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. The address of an existing, unassigned elastic IP that Terraform does not manage attaches that one, which outlives the load balancer; for a `dtcloud_elastic_ip` in the same configuration, set its `port_id` to `vip_port_id` instead. Reported back as the address either way.
+  tr: |-
+    Load balancer'ın VIP'ine bağlanan public adres. `NEW`, `external_network_id` üzerinde bir adres ayırır ve load balancer silinince onu serbest bırakır. Terraform'un yönetmediği, mevcut ve atanmamış bir elastic IP'nin adresi o adresi bağlar ve adres load balancer'dan sonra da kalır; aynı konfigürasyondaki bir `dtcloud_elastic_ip` için bunun yerine onun `port_id`'sini `vip_port_id` yapın. Her iki durumda da adres olarak geri raporlanır.
+- en: |-
+    **A public address at creation.** `floating_ip = "NEW"` together with `external_network_id` allocates an address and attaches it to the VIP. Destroying the load balancer only detaches it on the platform, so the provider releases it too -- it counts against the public IP quota. The address of an existing, unassigned elastic IP that Terraform does not manage attaches that one instead, and it outlives the load balancer. Either way `floating_ip` then holds the address. The provider checks the address before creating anything, because the API only finds out it is missing after the load balancer exists. The VIP's network needs a router to the public network, as for any floating IP.
+  tr: |-
+    **Oluştururken public adres.** `external_network_id` ile birlikte `floating_ip = "NEW"` bir adres ayırır ve VIP'e bağlar. Load balancer'ı silmek platformda adresi yalnızca ayırır, bu yüzden provider onu serbest de bırakır -- adres public IP kotasından sayılır. Terraform'un yönetmediği, mevcut ve atanmamış bir elastic IP'nin adresi ise o adresi bağlar ve adres load balancer'dan sonra da kalır. Her iki durumda da `floating_ip` sonrasında adresi tutar. Provider bir şey oluşturmadan önce adresi kontrol eder, çünkü API adresin olmadığını ancak load balancer oluştuktan sonra fark eder. Her floating IP'de olduğu gibi VIP'in ağının public ağa bir router'ı olmalıdır.
+- en: |-
+    **An elastic IP from the same configuration goes the other way round.** Do not put the address of a `dtcloud_elastic_ip` into `floating_ip`: the elastic IP resource also manages what its address is attached to, and would detach it from the load balancer on the next apply. Point the elastic IP at the load balancer instead:
+  tr: |-
+    **Aynı konfigürasyondaki bir elastic IP ters yönden bağlanır.** Bir `dtcloud_elastic_ip` adresini `floating_ip`'ye yazmayın: elastic IP kaynağı adresinin neye bağlı olduğunu da yönetir ve bir sonraki apply'da onu load balancer'dan ayırır. Bunun yerine elastic IP'yi load balancer'a yönlendirin:

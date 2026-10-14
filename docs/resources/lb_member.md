@@ -49,7 +49,7 @@ addresses. It is what makes a `for_each` member set possible without pasting ids
 - `address` (String) IP address of the member. Changing this forces a new resource to be created.
 - `compute_server_id` (String) ID of the VM behind this address. Changing this forces a new resource to be created.
 - `lb_id` (String) ID of the load balancer. Changing this forces a new resource to be created.
-- `pool_id` (String) ID of the pool this member belongs to. Changing this forces a new resource to be created.
+- `pool_id` (String) ID of the pool this member belongs to: `dtcloud_lb_pool.<name>.pool_id`, or its `id`. Changing this forces a new resource to be created.
 
 ### Optional
 

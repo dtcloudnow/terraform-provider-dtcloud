@@ -20,7 +20,7 @@ vendor/
 go.work
 go.work.sum
 
-# Local environment — credentials live in ~/.dtcloud-dev.env, never here
+# Local credentials never belong in the repository
 *.env
 .env
 

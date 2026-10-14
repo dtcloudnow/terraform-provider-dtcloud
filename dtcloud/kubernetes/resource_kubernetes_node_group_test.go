@@ -33,10 +33,9 @@ resource "dtcloud_kubernetes_node_group" %q {
 	return config
 }
 
-// TestOfflineDtcloudKubernetesNodeGroup_lifecycle adds two groups to one cluster
-// in a single apply, resizes one and imports it. The platform takes a second
-// change while one is running, so it is the cluster lock that keeps the two
-// creates apart.
+// TestOfflineDtcloudKubernetesNodeGroup_lifecycle adds two groups in one apply,
+// resizes and imports one. The platform accepts parallel changes, so the
+// cluster lock is what keeps the creates apart.
 func TestOfflineDtcloudKubernetesNodeGroup_lifecycle(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)

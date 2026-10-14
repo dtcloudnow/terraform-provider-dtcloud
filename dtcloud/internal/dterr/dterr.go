@@ -8,15 +8,10 @@ import (
 	dtgo "github.com/dtcloudnow/dt-go/v26"
 )
 
-// IsNotFound reports whether an error means "this resource does not exist". It
-// only classifies — the caller keeps passing the API's own message through — and
-// is used for one thing: dropping a resource from state instead of failing the
-// run, which is what Terraform requires when something was deleted outside it.
-//
-// Two sources, in order of trust: the structured code in the response body,
-// which dt-go keeps parsed on *dtgo.ErrorResponse.RawBody, and the message text
-// for endpoints that answer in some other shape. Matching English prose is
-// fragile, so it is deliberately the second choice.
+// IsNotFound reports whether an error means the resource does not exist. It
+// only classifies, so a resource deleted outside Terraform can be dropped from
+// state. The structured code in the response body is trusted first; the
+// message text is the fallback for endpoints that answer in another shape.
 func IsNotFound(err error) bool {
 	if err == nil || isProjectSwitched(err) {
 		return false
@@ -35,12 +30,11 @@ func IsNotFound(err error) bool {
 		strings.Contains(msg, "could not be found")
 }
 
-// ProjectSwitched is the error a request fails with when the project the key's
-// user works in moved during the run (see config/project.go). It is never a
-// missing resource, a busy one or a passing fault, whatever its text happens to
-// contain -- the classifiers above match on words, and this message quotes the
-// API's answer, ids and all. Reading it as "not found" would drop a resource
-// from state; as "busy" or "transient", retry into the wrong project.
+// ProjectSwitched is the error a request fails with when the user's project
+// moved during the run (see config/project.go). The classifiers above match on
+// words, and this message quotes the API, so it is excluded from all of them:
+// read as not-found it would drop state, as busy or transient it would retry
+// into the wrong project.
 type ProjectSwitched struct {
 	Message string
 }
@@ -92,9 +86,8 @@ func IsBusy(err error) bool {
 }
 
 // IsTransient reports whether an error looks like the gateway in front of the
-// API failing rather than the API refusing: an HTML error page, or one of the
-// gateway statuses in its text. A long waiter may read again after one of these;
-// a single gateway hiccup should not throw away a half-hour wait.
+// API failing (an HTML page or a gateway status) rather than the API refusing.
+// Long waiters retry these instead of giving up.
 func IsTransient(err error) bool {
 	if err == nil || isProjectSwitched(err) {
 		return false

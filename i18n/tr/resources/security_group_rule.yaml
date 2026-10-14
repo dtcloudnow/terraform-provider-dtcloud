@@ -94,3 +94,7 @@
     ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
   tr: |-
     Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    **Do not declare the default egress rules.** Every new group already allows all outbound IPv4 and IPv6 traffic. A rule identical to one of those is refused with "Security group rule already exists"; declare egress rules only to add narrower ones.
+  tr: |-
+    **Varsayılan çıkış kurallarını tanımlamayın.** Her yeni grup tüm giden IPv4 ve IPv6 trafiğine zaten izin verir. Bunlardan biriyle aynı olan bir kural "Security group rule already exists" hatasıyla reddedilir; çıkış kuralı yalnızca daha dar kurallar eklemek için tanımlayın.

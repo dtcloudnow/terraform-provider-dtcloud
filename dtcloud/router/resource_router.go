@@ -15,12 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudRouter manages a virtual router.
-//
-// Both arguments change in place, in two requests: the API takes the name and
-// the gateway through different bodies. Interfaces and static routes are their
-// own resources, so adding one does not rewrite the router and a failure
-// attaching one does not take the router with it.
+// ResourceDtcloudRouter manages a router. Name and gateway change in place, in
+// two requests. Interfaces and static routes are separate resources.
 func ResourceDtcloudRouter() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a virtual router: what gives private networks a way out to the internet, and a way to reach each other.",

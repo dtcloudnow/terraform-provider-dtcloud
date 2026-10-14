@@ -91,6 +91,9 @@ Optional:
   type 0 (echo reply).
 * **`protocol` ignores case.** It is lowercased before it is sent and stored, so `TCP` and `tcp` never
   show as a change.
+* **Do not declare the default egress rules.** Every new group already allows all outbound IPv4 and
+  IPv6 traffic. A rule identical to one of those is refused with "Security group rule already
+  exists"; declare egress rules only to add narrower ones.
 * **Deleting the group takes its rules.** A rule whose group is gone drops out of state instead of
   failing, because the platform answers a deleted group's rule listing with an empty list.
 

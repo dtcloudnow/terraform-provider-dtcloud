@@ -170,10 +170,8 @@ resource "dtcloud_security_group" "test" {
 	})
 }
 
-// TestOfflineDtcloudSecurityGroup_renameWithoutDescription renames a group that
-// never had a description. The update must leave the description out rather
-// than send an empty one: the deployed API refuses an empty string, and a
-// rename that sent one failed live on 26.0.0.
+// TestOfflineDtcloudSecurityGroup_renameWithoutDescription: renaming a group
+// without a description must not send an empty one, which the API refuses.
 func TestOfflineDtcloudSecurityGroup_renameWithoutDescription(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)
@@ -234,10 +232,9 @@ resource "dtcloud_security_group" "bad" {
 	})
 }
 
-// TestOfflineDtcloudSecurityGroup_deletedOutside is the test that earns the fake's
-// error shape. These routes carry no numeric code anywhere, so dterr.IsNotFound
-// has to recognise "does not exist" in the message; if that fallback stops
-// working, a group deleted elsewhere becomes a hard error instead of a rebuild.
+// TestOfflineDtcloudSecurityGroup_deletedOutside: these routes have no numeric
+// code, so "does not exist" in the message must be recognised, or an outside
+// delete becomes a hard error instead of a rebuild.
 func TestOfflineDtcloudSecurityGroup_deletedOutside(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)

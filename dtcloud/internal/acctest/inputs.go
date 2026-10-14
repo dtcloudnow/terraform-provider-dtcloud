@@ -12,15 +12,11 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/config"
 )
 
-// Test inputs are the things a test needs but does not create: a storage
-// policy, an external network, a flavor, an image. They differ between regions
-// and environments, so none of them is written into a test. Each one is taken
-// from an environment variable when set, and otherwise looked up; a test that
-// cannot get what it needs is skipped, with the reason, rather than failed.
-//
-// They are called while a test builds its configuration, before the framework
-// has looked at TF_ACC, so each one first skips the test when TF_ACC is unset
-// rather than reach for an API the offline run has no credentials for.
+// Test inputs are what a test needs but does not create: storage policy,
+// external network, flavor, image. They differ per region, so each comes from
+// an environment variable or a lookup; a test that cannot get one is skipped.
+// Each first skips when TF_ACC is unset, since the offline run has no
+// credentials.
 
 // EnvTestStoragePolicy names the storage policy test volumes are created with.
 const EnvTestStoragePolicy = "DTCLOUD_TEST_STORAGE_POLICY"
@@ -68,10 +64,8 @@ func StoragePolicies(t *testing.T, n int) []string {
 // are attached to.
 const EnvTestExternalNetworkID = "DTCLOUD_TEST_EXTERNAL_NETWORK_ID"
 
-// ExternalNetworkID returns the external network routers get a gateway on and
-// elastic IPs are allocated from: DTCLOUD_TEST_EXTERNAL_NETWORK_ID when set,
-// otherwise the first by name of the region's Physical networks, which is what
-// the platform calls the networks that reach the outside.
+// ExternalNetworkID returns the network routers and elastic IPs use:
+// DTCLOUD_TEST_EXTERNAL_NETWORK_ID, or else the first Physical network by name.
 func ExternalNetworkID(t *testing.T) string {
 	t.Helper()
 	skipUnlessAcceptance(t)
@@ -176,12 +170,10 @@ const (
 	EnvTestKubernetesWorkerFlavor = "DTCLOUD_TEST_K8S_WORKER_FLAVOR"
 )
 
-// KubernetesFlavors returns the flavor names test Kubernetes clusters build their
-// control plane and worker nodes on. A cluster takes flavors by name, and the
-// platform refuses the smallest ones for the control plane, so the defaults are
-// named rather than picked by size: "medium" and "small", the ones the
-// kubernetes example uses. The environment variables override them. A name the
-// region does not offer skips the test.
+// KubernetesFlavors returns the control plane and worker flavor names. The
+// platform refuses the smallest flavors for the control plane, so the defaults
+// are named ("medium", "small") and the environment can override them. A name
+// the region does not offer skips the test.
 func KubernetesFlavors(t *testing.T) (master, worker string) {
 	t.Helper()
 	skipUnlessAcceptance(t)

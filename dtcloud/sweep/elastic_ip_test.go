@@ -19,12 +19,9 @@ func init() {
 	})
 }
 
-// Elastic IPs carry no name: the create route takes neither a description nor
-// tags, so nothing marks one as made by a test. The only sign of a leftover is
-// that it is not assigned to anything, and in a project people also use by
-// hand that is not enough to delete it. So by default the unassigned addresses
-// are only listed. In a project that exists for these tests alone, set
-// DTCLOUD_SWEEP_ELASTIC_IPS=1 to release them.
+// Elastic IPs carry no name, so a leftover is only recognisable as unassigned.
+// In a shared project that is not enough, so by default they are only listed;
+// set DTCLOUD_SWEEP_ELASTIC_IPS=1 in a dedicated test project to release them.
 func sweepElasticIPs(region string) error {
 	ctx := context.Background()
 	c, err := client(region)

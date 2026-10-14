@@ -29,11 +29,9 @@ const ResourcePrefix = "tf-acc-test-"
 // create and delete in.
 const EnvTestProjectID = "DTCLOUD_TEST_PROJECT_ID"
 
-// connectionEnv is everything a real-API run has to take from the environment.
-// All of it, not just whatever the provider would otherwise miss: with any one
-// of the four connection settings empty the provider falls back to the
-// configuration file, which on a developer's machine points at their own
-// account.
+// connectionEnv is what a real-API run must take from the environment. All
+// four are required: with any one empty the provider would fall back to the
+// configuration file, i.e. the developer's own account.
 var connectionEnv = []string{
 	"DTCLOUD_ACCESS_KEY",
 	"DTCLOUD_SECRET_KEY",
@@ -58,14 +56,10 @@ func PreCheck(t *testing.T) {
 	}
 }
 
-// Meta returns a client configured the way the provider configures itself. The
-// checks and the sweepers share it, and it is built once per test binary.
-//
-// The project the API works in is the key's user's selection, not a property of
-// the key, and the provider switches that selection to its project_id when it is
-// configured. So the run is pinned to DTCLOUD_TEST_PROJECT_ID twice over: this
-// client is configured with it, and so is every provider the tests start, through
-// DTCLOUD_PROJECT_ID.
+// Meta returns a client configured like the provider, shared by the checks and
+// the sweepers and built once per test binary. It is pinned to
+// DTCLOUD_TEST_PROJECT_ID, as is every provider the tests start (through
+// DTCLOUD_PROJECT_ID), because the API's project is the user's selection.
 func Meta() (*config.CombinedConfig, error) {
 	sharedOnce.Do(func() {
 		sharedMeta, sharedErr = configure()
@@ -129,14 +123,10 @@ func TestProjectID() string {
 // nothing to change. Move it on after every release.
 const LastRelease = "26.0.0"
 
-// LastReleaseProviders returns the provider as last released, fetched from the
-// Registry, for the first step of an upgrade test. The step after it uses
-// ProviderFactories.
-//
-// The provider under test has to carry the same address, or the state written
-// by the release belongs to a different provider as far as Terraform is
-// concerned; that is what TF_ACC_PROVIDER_NAMESPACE=dtcloudnow in the Makefile
-// is for.
+// LastReleaseProviders returns the last released provider from the Registry,
+// for the first step of an upgrade test. The provider under test must carry
+// the same address (TF_ACC_PROVIDER_NAMESPACE=dtcloudnow in the Makefile) for
+// Terraform to accept the release's state as its own.
 func LastReleaseProviders() map[string]resource.ExternalProvider {
 	return map[string]resource.ExternalProvider{
 		"dtcloud": {
@@ -146,11 +136,9 @@ func LastReleaseProviders() map[string]resource.ExternalProvider {
 	}
 }
 
-// RunSerialTests runs tests one after another, for resources the project's
-// quota allows too few of to create in parallel. The tests use resource.Test
-// rather than resource.ParallelTest and are named in lower case, so that the
-// only way in is through the one exported *_serial test that calls this. They
-// run in name order, so a failure is reproducible.
+// RunSerialTests runs tests one after another, for resources the quota allows
+// too few of to run in parallel. They run in name order, and their unexported
+// names keep the exported *_serial test the only way in.
 func RunSerialTests(t *testing.T, tests map[string]func(t *testing.T)) {
 	t.Helper()
 	names := make([]string, 0, len(tests))

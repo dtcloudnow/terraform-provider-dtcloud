@@ -288,11 +288,9 @@ resource "dtcloud_elastic_ip" "bad" {
 	})
 }
 
-// TestOfflineDtcloudElasticIP_multiAddressPort covers a refusal that only shows up
-// on real infrastructure: a port carrying more than one IPv4 address will not
-// take a floating IP unless the request says which address to map to. The
-// provider cannot pre-empt it — a port's addresses are not knowable at plan
-// time — so what this pins is that supplying fixed_ip_address resolves it.
+// TestOfflineDtcloudElasticIP_multiAddressPort: a port with several IPv4
+// addresses needs fixed_ip_address to take a floating IP. This cannot be known
+// at plan time, so the test pins that setting it resolves the refusal.
 func TestOfflineDtcloudElasticIP_multiAddressPort(t *testing.T) {
 	api := newFakeElasticIPAPI().withMultiIPPort("port-many", "vm-many", "many-01", "193.168.1.25")
 	server := httptest.NewServer(api)

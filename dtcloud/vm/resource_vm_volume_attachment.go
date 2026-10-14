@@ -14,11 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudVMVolumeAttachment attaches an existing volume to a VM.
-//
-// Separate from dtcloud_vm because the attachment has its own lifecycle: a
-// volume moves between machines without either changing. Creating a volume
-// belongs to dtcloud_volume. The whole resource is ForceNew — attach and detach.
+// ResourceDtcloudVMVolumeAttachment attaches an existing volume to a VM, with
+// its own lifecycle (a volume can move between machines). Creating volumes
+// belongs to dtcloud_volume; every argument is ForceNew.
 func ResourceDtcloudVMVolumeAttachment() *schema.Resource {
 	return &schema.Resource{
 		Description: "Attaches an existing volume to a virtual machine.",
@@ -156,24 +154,13 @@ func resourceDtcloudVMVolumeAttachmentImport(ctx context.Context, d *schema.Reso
 	return []*schema.ResourceData{d}, nil
 }
 
-// waitForVolumeDetached watches the volume's own status until it is detached.
+// waitForVolumeDetached watches the volume's status until it is detached.
 //
-// The VM's volume list cannot be used for this. A detach is accepted with 202
-// and then carried out by the guest: a running system that will not release the
-// filesystem makes the platform put the volume back, and the sequence is
-// `in-use` → `detaching` → `in-use` again, with the volume never leaving the
-// VM's list. Watching the list, there is nothing to see — the wait runs to its
-// timeout and reports a deadline, which says nothing about what happened or
-// what to do about it.
-//
-// Coming back to `in-use` after `detaching` is therefore read as the refusal it
-// is, and reported as soon as it is seen. Anything before the first `detaching`
-// is not: the volume is still `in-use` for the moment between the request being
-// accepted and the platform acting on it.
-//
-// This matters beyond the attachment itself. A volume cannot be deleted while
-// it is attached, so every destroy of a managed volume that is attached to a
-// running machine goes through here first.
+// A detach is accepted with 202 and finished by the guest. If the guest keeps
+// the filesystem, the platform reverts it (`in-use` -> `detaching` -> `in-use`)
+// while the volume never leaves the VM's list. A return to `in-use` after
+// `detaching` is therefore reported as a refusal at once, instead of a timeout.
+// Every destroy of an attached volume goes through here.
 func waitForVolumeDetached(ctx context.Context, client *dtgo.Client, volumeID string, timeout time.Duration) error {
 	sawDetaching := false
 

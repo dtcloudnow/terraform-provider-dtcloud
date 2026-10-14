@@ -13,10 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudImageVersions reads the platform's curated catalogue — not
-// the same list as dtcloud_images, and the only source for which flavors an
-// image may be built on. The response is a map keyed by family, flattened into
-// a list sorted by family then version so the plan stays stable.
+// DataSourceDtcloudImageVersions reads the platform's curated catalogue, which
+// differs from dtcloud_images and is the only source for which flavors an image
+// suits. It is flattened and sorted by family and version for a stable plan.
 func DataSourceDtcloudImageVersions() *schema.Resource {
 	return &schema.Resource{
 		Description: "Reads the platform's own image catalogue.",

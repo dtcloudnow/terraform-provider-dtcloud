@@ -1,10 +1,7 @@
-// Package loadbalancer implements the dtcloud_lb family of resources.
-//
-// A load balancer owns listeners, a listener owns a pool, and a pool owns
-// members and at most one health monitor. Each is a separate resource so that it
-// has its own lifecycle. dtcloud_lb_balancing_pool builds the whole chain in one
-// call for those who want the shortcut; the two styles should not be mixed on
-// the same load balancer.
+// Package loadbalancer implements the dtcloud_lb family. A load balancer owns
+// listeners, a listener owns a pool, and a pool owns members and at most one
+// health monitor, each a separate resource. dtcloud_lb_balancing_pool builds
+// the whole chain in one call; do not mix both styles on one load balancer.
 package loadbalancer
 
 import (
@@ -32,10 +29,9 @@ const (
 	statusError       = "Error"
 )
 
-// settled reports whether a status means the platform has stopped working on
-// the load balancer. The transitional set is enumerated rather than the settled
-// one: "Disabled" is a healthy load balancer with no listener and "Unknown" is
-// one with a pool but no monitor, so waiting for a single word would hang.
+// settled reports whether the platform has stopped working on the load
+// balancer. Transitional states are listed rather than settled ones, since
+// "Disabled" and "Unknown" are also healthy resting states.
 func settled(status string) bool {
 	switch status {
 	case statusCreating, statusConfiguring, statusDeleting:
@@ -82,11 +78,14 @@ func createdID(body string) (string, error) {
 // `terraform import` format.
 func compositeID(parts ...string) string { return strings.Join(parts, ":") }
 
-// bareID is the last segment of a composite id. The children address each other
-// by id, and a sibling's Terraform id carries its parents' in front of it --
-// `<lb-id>:<listener-id>` -- while the endpoints want the bare UUID and refuse
-// anything else. Accepting both is what stops the natural
-// `listener_id = dtcloud_lb_listener.x.id` from reaching the platform malformed.
+// bareID is the last segment of a composite id, so `<lb-id>:<listener-id>` and
+// a bare UUID are both accepted where the endpoints want the UUID.
+// sameBareID suppresses the diff between the two forms of a sibling's id. The
+// API reports the bare one; a configuration may well hold the Terraform id.
+func sameBareID(_, old, new string, _ *schema.ResourceData) bool {
+	return old != "" && new != "" && bareID(old) == bareID(new)
+}
+
 func bareID(id string) string {
 	if i := strings.LastIndex(id, ":"); i >= 0 {
 		return id[i+1:]
@@ -152,10 +151,37 @@ func waitForLB(ctx context.Context, client *dtgo.Client, lbID string, timeout ti
 	return err
 }
 
-// lbMissing reports, in one read, that the load balancer no longer exists. A
-// delete asks first: waitForLB only concludes a load balancer is gone after a
-// run of empty reads, which costs minutes, and a delete working from stale
-// state would pay that for the load balancer and every child of it.
+// waitForLBFloatingIP waits for the platform to report the floating IP asked for
+// at create. It attaches the address a little after the load balancer turns
+// ACTIVE; read before that, the address would be missing from the first apply.
+func waitForLBFloatingIP(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		Pending: []string{"pending"},
+		Target:  []string{"attached"},
+		Refresh: func() (interface{}, string, error) {
+			details, _, err := client.LoadBalancer.GetLoadBalancerDetails(ctx, lbID, nil)
+			if err != nil {
+				return nil, "", err
+			}
+			if details.FloatingIP != "" {
+				return details, "attached", nil
+			}
+			return details, "pending", nil
+		},
+		Timeout:    timeout,
+		Delay:      wait.Pace(2 * time.Second),
+		MinTimeout: wait.Pace(3 * time.Second),
+	}
+	_, err := stateConf.WaitForStateContext(ctx)
+	return err
+}
+
+// floatingIPAttachTimeout bounds the wait for a floating IP: attaching one takes
+// seconds, so a missing address after this long is reported, not waited out.
+const floatingIPAttachTimeout = 5 * time.Minute
+
+// lbMissing reports in one read that the load balancer is gone, so a delete
+// working from stale state does not wait minutes for it and each child.
 func lbMissing(ctx context.Context, client *dtgo.Client, lbID string) (bool, error) {
 	details, _, err := client.LoadBalancer.GetLoadBalancerDetails(ctx, lbID, nil)
 	if dterr.IsNotFound(err) {
@@ -167,11 +193,8 @@ func lbMissing(ctx context.Context, client *dtgo.Client, lbID string) (bool, err
 	return details.ID == "", nil
 }
 
-// lbGone reports that a wait on a load balancer ended because it no longer
-// exists. waitForLB reads a not-found load balancer as "no answer yet", so once
-// it is gone the wait gives up with retry.NotFoundError rather than a not-found
-// error from the API. A delete takes that to mean there is nothing left to do:
-// the load balancer went, and its children with it.
+// lbGone reports that a wait ended because the load balancer no longer exists
+// (waitForLB gives up with retry.NotFoundError). A delete treats that as done.
 func lbGone(err error) bool {
 	var notFound *retry.NotFoundError
 	return errors.As(err, &notFound)
@@ -326,10 +349,8 @@ func intPtr(v int) *int       { return &v }
 func boolPtr(v bool) *bool    { return &v }
 func strPtr(v string) *string { return &v }
 
-// resolveFlavorID maps the reported flavor back to a flavor id, which is what
-// the schema stores. The name alone is not enough: each size is offered twice,
-// once with ha false and once with ha true, and that flag is how high
-// availability is chosen — so "small" HA and "small" non-HA are different ids.
+// resolveFlavorID maps the reported flavor name back to an id. Each size exists
+// once with ha=false and once with ha=true, so the name alone is ambiguous.
 func resolveFlavorID(ctx context.Context, client *dtgo.Client, flavorName string, ha bool) string {
 	if flavorName == "" {
 		return ""
@@ -385,14 +406,10 @@ func resolveMemberComputeServerID(ctx context.Context, client *dtgo.Client, lbID
 	return match
 }
 
-// mutateChild performs one change to a load balancer's children, serialised
-// against everything else happening on the same load balancer.
-//
-// The platform allows exactly one change at a time and refuses the rest, while
-// Terraform runs independent resources in parallel — which a health monitor and
-// a member are. So: wait for the load balancer to settle, make the call, then
-// retry for as long as it reports busy, which is safe because a refusal applied
-// nothing.
+// mutateChild makes one change to a load balancer's children, serialised with
+// everything else on it. The platform takes one change at a time and refuses
+// the rest, so it waits for the load balancer to settle and retries while busy
+// (a refusal applied nothing).
 func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, do func() error) error {
 	if err := waitForLBActive(ctx, client, lbID, timeout); err != nil {
 		return err
@@ -438,10 +455,8 @@ func retryBusy(ctx context.Context, timeout time.Duration, do func() error) erro
 }
 
 // lockLB serialises creates and deletes among one load balancer's children and
-// returns the unlock. A child learns its id by looking for what appeared in a
-// list after its create, so two creates in flight on one load balancer would
-// adopt each other's; and the platform fails outright when two balancing pools
-// on one load balancer are deleted at once.
+// returns the unlock. Children learn their id from what appears in a list, so
+// parallel creates could swap ids, and parallel balancing pool deletes fail.
 func lockLB(meta interface{}, lbID string) func() {
 	conf := meta.(*config.CombinedConfig)
 	conf.Lock(lbID)

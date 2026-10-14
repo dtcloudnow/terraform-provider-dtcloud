@@ -92,6 +92,9 @@ Optional:
 * **Routes are not a list on the router.** Adding one does not rewrite the router resource, and a
   route added outside Terraform is not silently deleted by the next apply. To see all of them,
   managed or not, read `dtcloud_router_static_routes`.
+* **The id follows the route.** It is `<router-id>:<destination>:<next-hop>`, so changing either
+  end changes it. The plan still shows the old id, and anything that reads `id` sees the new one
+  only on the next run; reference `destination` and `next_hop` instead.
 
 ## Timeouts
 

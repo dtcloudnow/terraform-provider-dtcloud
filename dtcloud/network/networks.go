@@ -1,10 +1,6 @@
-// Package network implements the dtcloud_network resource and its data sources.
-//
-// One resource covers the network and its subnet: they are created in one call,
-// reported together, and no endpoint creates a subnet on its own.
-//
-// `ipam_enabled` does two things: it becomes the network's port security setting,
-// and it decides whether a subnet exists at all.
+// Package network implements dtcloud_network and its data sources. One resource
+// covers the network and its subnet, which are created and reported together.
+// ipam_enabled sets port security and decides whether a subnet exists.
 package network
 
 import (
@@ -20,10 +16,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// allocationPoolSchema is the address range a subnet hands out from.
-//
-// Attribute mode lets `allocation_pools = []` be written, which is the only way
-// to tell "no pools" from "the platform's default" on an Optional+Computed list.
+// allocationPoolSchema is the address ranges a subnet hands out from. Attribute
+// mode allows `allocation_pools = []`, the only way to say "no pools" rather
+// than "platform default" on an Optional+Computed list.
 func allocationPoolSchema() *schema.Schema {
 	return &schema.Schema{
 		Type:       schema.TypeList,

@@ -409,9 +409,6 @@ func (f *fakeImageAPI) volumeDetails(w http.ResponseWriter, id string) {
 	})
 }
 
-// capture is the osUploadImage action on a volume. Two behaviours here are the
-// whole reason the provider works as it does: the response carries no id — 200
-// and an empty body — and a volume that is not `available` is refused outright.
 // fakeSnapshotID is the one snapshot the fake knows.
 const fakeSnapshotID = "5a5a5a5a-0000-4000-8000-000000000001"
 
@@ -442,6 +439,8 @@ func (f *fakeImageAPI) buildFromSnapshot(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusOK)
 }
 
+// capture is the volume-to-image action: it answers 200 with an empty body
+// (no id), and refuses a volume that is not `available`.
 func (f *fakeImageAPI) capture(w http.ResponseWriter, r *http.Request, volumeID string) {
 	vol, ok := f.volumes[volumeID]
 	if !ok {

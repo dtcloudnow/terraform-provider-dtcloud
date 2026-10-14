@@ -1,11 +1,6 @@
-// Package setup implements `terraform-provider-dtcloud configure`, the one-off
-// interactive command that writes the provider's configuration file.
-//
-// A provider cannot prompt: it is a plugin Terraform starts over gRPC, with no
-// terminal and often nobody on the other end, so credentials have to be in place
-// beforehand. Running this binary with an argument makes it a setup tool as well,
-// so no second tool has to be installed. It is not the only way in — Terraform's
-// own `variable` prompting and environment variables both work.
+// Package setup implements `terraform-provider-dtcloud configure`, which writes
+// the provider's configuration file. A provider cannot prompt, so credentials
+// must be in place beforehand; variables and environment variables work too.
 package setup
 
 import (
@@ -140,10 +135,9 @@ Run it with no flags to be prompted, or pass them all to script it.
 	return 0
 }
 
-// providerBlockAdvice is what a configuration's provider block needs after the
-// file is written: nothing, the profile, the project, or both. The project is
-// shown rather than saved: it belongs to each configuration, so that two of them
-// on this machine can work in two projects.
+// providerBlockAdvice is what the provider block needs once the file is
+// written: nothing, the profile, the project, or both. The project is shown, not
+// saved, since it belongs to each configuration.
 func providerBlockAdvice(profile string, project chosenProject) string {
 	var lines []string
 	if profile != "" {
@@ -191,8 +185,17 @@ func prompt(in *bufio.Reader, out io.Writer, label string, secret bool) (string,
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
+	// Input ended without an answer: no terminal, as in CI. Asking again would
+	// only read the end again, forever.
+	if errors.Is(err, io.EOF) && strings.TrimSpace(line) == "" {
+		fmt.Fprintln(out)
+		return "", errNoInput
+	}
 	return strings.TrimSpace(line), nil
 }
+
+// errNoInput is a prompt that found its input already ended.
+var errNoInput = errors.New("no input to read the answer from: run this in a terminal, or pass the value as a flag")
 
 // readMasked reads a secret one character at a time, echoing a star for each:
 // echoing nothing reads as a frozen program when a long key is pasted. It does
@@ -252,14 +255,9 @@ func readMasked(fd int, out io.Writer) (string, error) {
 	return strings.TrimSpace(string(value)), nil
 }
 
-// verify makes one cheap authenticated call. The route it uses needs the key
-// pair and the region, so a failure means one of the three is wrong.
-//
-// It returns the endpoint it actually used, which is the SDK's own default when
-// none was given. That value is what gets written to the file: the provider
-// requires an endpoint, and recording the one these credentials were checked
-// against is the only way an omitted -api-url cannot end up meaning a different
-// environment later.
+// verify makes one cheap authenticated call needing the keys and the region. It
+// returns the endpoint actually used (the SDK default when none was given),
+// which is written to the file so it cannot later mean another environment.
 func verify(accessKey, secretKey, endpoint, regionID string) (string, error) {
 	opts := []dtgo.ClientOpt{dtgo.SetApiKey(accessKey, secretKey)}
 	if endpoint != "" {
@@ -320,6 +318,10 @@ func chooseProject(in *bufio.Reader, out io.Writer, accessKey, secretKey, endpoi
 	}
 	for {
 		answer, err := prompt(in, out, fmt.Sprintf("Project to work in [1-%d]", len(resp.Projects)), false)
+		if errors.Is(err, errNoInput) {
+			return chosenProject{}, fmt.Errorf("this key reaches %d projects in region %s and there is no input to choose one from: "+
+				"pass -project-id with one of the ids listed above", len(resp.Projects), regionID)
+		}
 		if err != nil {
 			return chosenProject{}, err
 		}
@@ -331,10 +333,8 @@ func chooseProject(in *bufio.Reader, out io.Writer, accessKey, secretKey, endpoi
 	}
 }
 
-// endpointHint turns a rejected key into the question worth asking first. The
-// SDK's default endpoint is production, so credentials for anywhere else are
-// rejected as invalid when -api-url was left out -- which reads as a bad key
-// rather than as the wrong environment.
+// endpointHint explains a rejected key: without -api-url the SDK checks against
+// production, so keys for another environment look invalid.
 func endpointHint(endpoint string) string {
 	if endpoint != "" {
 		return ""

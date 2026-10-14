@@ -8,4 +8,4 @@ base_image = "Debian-12-Cloudimage-NEW.qcow2"
 os_distro = "debian12"
 
 # Only when the key reaches more than one project in the region.
-# project_id = "c2d8816f000000000000000000000000"
+# project_id = "0123456789abcdef0123456789abcdef"

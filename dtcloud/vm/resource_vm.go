@@ -113,11 +113,12 @@ func ResourceDtcloudVM() *schema.Resource {
 					},
 					// Not ForceNew: groups are rebound on the existing port.
 					"security_groups": {
-						Type:        schema.TypeList,
-						Optional:    true,
-						Computed:    true,
-						Elem:        &schema.Schema{Type: schema.TypeString},
-						Description: "Security group IDs bound to this interface. Can be changed in place. Defaults to the project's default group.",
+						Type:             schema.TypeList,
+						Optional:         true,
+						Computed:         true,
+						DiffSuppressFunc: sameMembers,
+						Elem:             &schema.Schema{Type: schema.TypeString},
+						Description:      "Security group IDs bound to this interface. Can be changed in place. Defaults to the project's default group.",
 					},
 					// An empty fixed_ips list means "no address", not "allocate one".
 					"fixed_ip": {
@@ -293,6 +294,8 @@ func ResourceDtcloudVM() *schema.Resource {
 			if d.Id() == "" && len(d.Get("block_device").([]interface{})) == 0 {
 				return fmt.Errorf("at least one block_device is required: an instance needs a disk to boot from")
 			}
+			// A replacement is planned as a create (empty id), so these also catch
+			// a ForceNew change that would rebuild the VM without them.
 			if d.Id() == "" {
 				if err := checkVolumeTypeGiven(d.GetRawConfig()); err != nil {
 					return err
@@ -330,7 +333,7 @@ func ResourceDtcloudVM() *schema.Resource {
 			}
 			// Unless these are marked unknown the plan keeps the old values and
 			// anything referencing them lags a cycle behind.
-			if d.Id() != "" && d.HasChange("network") {
+			if d.Id() != "" && d.HasChange("network") && networkChanged(d.GetChange("network")) {
 				for _, key := range []string{"primary_ip", "network_interface"} {
 					if err := d.SetNewComputed(key); err != nil {
 						return err
@@ -350,6 +353,13 @@ func ResourceDtcloudVM() *schema.Resource {
 					if err := d.SetNewComputed("status"); err != nil {
 						return err
 					}
+				}
+			}
+			// A power change moves status too; planned as unchanged, anything
+			// referencing it gets the old value.
+			if d.Id() != "" && d.HasChange("state") {
+				if err := d.SetNewComputed("status"); err != nil {
+					return err
 				}
 			}
 			// The same for the volume snapshot when a disk is grown or retyped.
@@ -1055,10 +1065,8 @@ func expandBlockDevices(raw []interface{}) []dtgo.BlockDevice {
 	return devices
 }
 
-// encodeUserData base64-encodes the cloud-init document. The API rejects a raw
-// one — "'#cloud-config\n' is not a 'base64'" — so the configuration holds the
-// document as written and the encoding happens here. Nothing reports user_data
-// back, so there is no decode path and no drift to reconcile.
+// encodeUserData base64-encodes the cloud-init document, which the API
+// requires. user_data is never reported back, so there is nothing to decode.
 func encodeUserData(s string) string {
 	if s == "" {
 		return ""

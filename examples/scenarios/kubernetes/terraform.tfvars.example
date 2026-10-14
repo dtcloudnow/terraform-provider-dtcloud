@@ -2,4 +2,4 @@ external_network_id = "<id of the public network>"
 public_key          = "ssh-ed25519 AAAA... you@example.com"
 
 # Only when the key reaches more than one project in the region.
-# project_id = "c2d8816f000000000000000000000000"
+# project_id = "0123456789abcdef0123456789abcdef"

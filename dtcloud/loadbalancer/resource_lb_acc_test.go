@@ -142,10 +142,9 @@ func testAccDtcloudLB_disappears(t *testing.T) {
 	})
 }
 
-// testAccDtcloudLB_newFloatingIP has a public address allocated with the load
-// balancer, which the destroy has to release: deleting a load balancer only
-// detaches its address. The VIP network reaches the public one through a
-// router, without which the address cannot be attached.
+// testAccDtcloudLB_newFloatingIP: an address allocated with the load balancer
+// must be released on destroy, since deleting the load balancer only detaches
+// it. The VIP network needs a router to the public network.
 func testAccDtcloudLB_newFloatingIP(t *testing.T) {
 	name := acctest.RandomName("lb")
 	flavorID := acctest.LBFlavorID(t)

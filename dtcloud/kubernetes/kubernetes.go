@@ -1,22 +1,11 @@
 // Package kubernetes implements the dtcloud_kubernetes_* resources and data
-// sources: managed Kubernetes clusters, their worker node groups, and the
-// versions a cluster can run.
+// sources: clusters, worker node groups and the available versions.
 //
-// A cluster is built by the platform's Magnum service, so every change is
-// asynchronous and slow: creating one takes tens of minutes, and the API
-// answers at once with only an id. Three things shape the code here.
-//
-//   - Progress is read from the cluster's status. A change of any part of the
-//     cluster -- a node group added, resized or removed -- moves the whole
-//     cluster through UPDATE_IN_PROGRESS, and the platform takes one change at a
-//     time. Every write therefore holds a per-cluster lock and starts only once
-//     the cluster has settled.
-//   - The status flips asynchronously: right after a request the cluster can
-//     still report the previous COMPLETE status. A waiter never trusts the status
-//     alone; it also checks that the thing asked for is visible.
-//   - The details endpoint is shaped for the console. Several create arguments
-//     are never reported back, and a few come back as display text ("10 GB,
-//     default"), which is parsed here.
+// Every change is asynchronous and slow. Any change moves the whole cluster
+// through UPDATE_IN_PROGRESS and the platform does not refuse a second one, so
+// writes hold a per-cluster lock and wait for the cluster to settle. Right
+// after a request the old status may still show, so waiters also check that the
+// requested change is visible. Some create arguments are never reported back.
 package kubernetes
 
 import (
@@ -130,13 +119,17 @@ func readCluster(ctx context.Context, client *dtgo.Client, id string) (clusterVi
 	return clusterView{details: details, groups: groups}, nil
 }
 
-// waitFor polls the cluster until done says so. done sees every read; it
-// returns an error to stop the wait for good. A _FAILED status stops it too.
+// waitFor polls the cluster until done reports true or returns an error; a
+// _FAILED status also stops it. A few failed reads in a row are tolerated,
+// since these waits are long enough to meet a gateway error.
 //
-// A wait here runs for tens of minutes, long enough to meet the odd gateway
-// error from the API, so a few failed reads in a row are tolerated.
+// Right after a request the platform can still show the previous operation's
+// result, e.g. CREATE_FAILED for a few seconds after a delete is accepted. So a
+// failed status seen before any _IN_PROGRESS is only believed once it changes,
+// or after maxStaleReads reads.
 func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.Duration, failOnFailed bool, done func(clusterView) (bool, error)) error {
 	misses := 0
+	progressed, stale, staleReads := false, "", 0
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"pending"},
 		Target:  []string{"done"},
@@ -150,7 +143,16 @@ func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.D
 				return nil, "", err
 			}
 			misses = 0
-			if failOnFailed && !view.gone && failed(view.status()) {
+			status := view.status()
+			if strings.HasSuffix(status, "_IN_PROGRESS") {
+				progressed = true
+			}
+			if failOnFailed && !view.gone && failed(status) {
+				if !progressed && (stale == "" || stale == status) && staleReads < maxStaleReads {
+					stale = status
+					staleReads++
+					return view, "pending", nil
+				}
 				return view, "", errClusterFailed(id, view.details)
 			}
 			ok, err := done(view)
@@ -170,6 +172,10 @@ func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.D
 	_, err := stateConf.WaitForStateContext(ctx)
 	return err
 }
+
+// maxStaleReads is how many reads a failed status seen before any progress is
+// taken for the previous operation's.
+const maxStaleReads = 3
 
 // maxTransientMisses is how many failed reads in a row a waiter tolerates.
 const maxTransientMisses = 5
