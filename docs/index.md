@@ -33,16 +33,18 @@ both tools see the same API and behave the same way.
 | `dtcloud_router` | `dtcloud_my_ip` |
 | `dtcloud_router_interface` | `dtcloud_elastic_ip` |
 | `dtcloud_router_static_route` | `dtcloud_elastic_ips` |
-| `dtcloud_lb` | `dtcloud_volume` |
-| `dtcloud_lb_listener` | `dtcloud_volumes` |
-| `dtcloud_lb_pool` | `dtcloud_volume_snapshots` |
-| `dtcloud_lb_member` | `dtcloud_storage_policies` |
-| `dtcloud_lb_health_monitor` | `dtcloud_snapshot` |
-| `dtcloud_lb_balancing_pool` | `dtcloud_snapshots` |
-| `dtcloud_image` | `dtcloud_router` |
-| `dtcloud_kubernetes_cluster` | `dtcloud_routers` |
-| `dtcloud_kubernetes_node_group` | `dtcloud_router_interfaces` |
-|  | `dtcloud_router_static_routes` |
+| `dtcloud_vpn` | `dtcloud_volume` |
+| `dtcloud_lb` | `dtcloud_volumes` |
+| `dtcloud_lb_listener` | `dtcloud_volume_snapshots` |
+| `dtcloud_lb_pool` | `dtcloud_storage_policies` |
+| `dtcloud_lb_member` | `dtcloud_snapshot` |
+| `dtcloud_lb_health_monitor` | `dtcloud_snapshots` |
+| `dtcloud_lb_balancing_pool` | `dtcloud_router` |
+| `dtcloud_image` | `dtcloud_routers` |
+| `dtcloud_kubernetes_cluster` | `dtcloud_router_interfaces` |
+| `dtcloud_kubernetes_node_group` | `dtcloud_router_static_routes` |
+|  | `dtcloud_vpn` |
+|  | `dtcloud_vpns` |
 |  | `dtcloud_lb` |
 |  | `dtcloud_lbs` |
 |  | `dtcloud_lb_vms` |

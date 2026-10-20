@@ -19,6 +19,7 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/sshkey"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/vm"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/volume"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/vpn"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
@@ -114,6 +115,9 @@ func Provider() *schema.Provider {
 			"dtcloud_router_interfaces":    router.DataSourceDtcloudRouterInterfaces(),
 			"dtcloud_router_static_routes": router.DataSourceDtcloudRouterStaticRoutes(),
 
+			"dtcloud_vpn":  vpn.DataSourceDtcloudVPN(),
+			"dtcloud_vpns": vpn.DataSourceDtcloudVPNs(),
+
 			"dtcloud_lb":         loadbalancer.DataSourceDtcloudLB(),
 			"dtcloud_lbs":        loadbalancer.DataSourceDtcloudLBs(),
 			"dtcloud_lb_vms":     loadbalancer.DataSourceDtcloudLBVms(),
@@ -154,6 +158,8 @@ func Provider() *schema.Provider {
 			"dtcloud_router":              router.ResourceDtcloudRouter(),
 			"dtcloud_router_interface":    router.ResourceDtcloudRouterInterface(),
 			"dtcloud_router_static_route": router.ResourceDtcloudRouterStaticRoute(),
+
+			"dtcloud_vpn": vpn.ResourceDtcloudVPN(),
 
 			"dtcloud_lb":                loadbalancer.ResourceDtcloudLB(),
 			"dtcloud_lb_listener":       loadbalancer.ResourceDtcloudLBListener(),

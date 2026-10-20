@@ -36,6 +36,10 @@ FEATURES:
 * **New Data Source:** `dtcloud_kubernetes_clusters`
 * **New Data Source:** `dtcloud_kubernetes_kubeconfig`
 * **New Data Source:** `dtcloud_kubernetes_versions`
+* **New Resource:** `dtcloud_vpn` -- a site-to-site IPsec VPN from a router to a
+  peer gateway, with its IKE and IPsec policies.
+* **New Data Source:** `dtcloud_vpn`
+* **New Data Source:** `dtcloud_vpns`
 * provider: New `project_id` argument (`DTCLOUD_PROJECT_ID`). The project is
   settled when the provider starts, and if it is switched elsewhere while
   Terraform runs -- in the console, say -- the run stops instead of sending its
