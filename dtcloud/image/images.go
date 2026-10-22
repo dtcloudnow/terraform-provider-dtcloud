@@ -1,12 +1,8 @@
-// Package image implements the dtcloud_image resource and its data sources.
-//
-// An image is made by capturing a volume, not by uploading a file: the upload
-// endpoint answers 403 for customer accounts, so a volume is the only source.
-//
-// Four API behaviours shape it: the capture answers 200 with an empty body, so
-// the new id is found by diffing the image list; the volume must be `available`
-// and is held for the duration; only name, os_distro, min_disk and visibility
-// change in place; and sizes are reported as strings.
+// Package image implements dtcloud_image and its data sources. Images are
+// captured from volumes (file upload is not available to customers). The
+// capture answers with no id, so the new image is found by diffing the list;
+// the volume must be `available`; only name, os_distro, min_disk and visibility
+// change in place.
 package image
 
 import (

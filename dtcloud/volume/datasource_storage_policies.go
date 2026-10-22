@@ -11,12 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudStoragePolicies lists the storage policies available in the
-// region. The endpoint cross-references the project's storage quota, so it
-// returns what this project can actually create on, not the whole catalogue.
-//
-// Pass `name`, not `id`, to `dtcloud_volume.storage_policy`: the volume details
-// endpoint reports the policy by name, so an id would drift on every plan.
+// DataSourceDtcloudStoragePolicies lists the policies this project can create
+// volumes on. Pass `name` to dtcloud_volume.storage_policy: volumes report the
+// policy by name, so an id would drift.
 func DataSourceDtcloudStoragePolicies() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists the storage policies available in the region.",

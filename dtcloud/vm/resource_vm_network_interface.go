@@ -14,12 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudVMNetworkInterface attaches an extra network interface to a VM.
-// Interfaces in a dtcloud_vm `network` block live and die with the VM; these
-// have their own lifecycle and detach without recreating it.
-//
-// The id is `<vm-id>:<port-id>`. The attach endpoint does not return the port
-// id, so it is found by diffing the interface list around the call.
+// ResourceDtcloudVMNetworkInterface attaches an extra interface with its own
+// lifecycle (dtcloud_vm `network` blocks live and die with the VM). The id is
+// `<vm-id>:<port-id>`; the attach call does not return the port, so it is found
+// by diffing the interface list.
 func ResourceDtcloudVMNetworkInterface() *schema.Resource {
 	return &schema.Resource{
 		Description: "Attaches an extra network interface to a virtual machine.",
@@ -56,11 +54,12 @@ func ResourceDtcloudVMNetworkInterface() *schema.Resource {
 			// This block and the ones below mirror dtcloud_vm's `network` block, so
 			// the same configuration has to be accepted by both.
 			"security_groups": {
-				Type:        schema.TypeList,
-				Optional:    true,
-				Computed:    true,
-				Elem:        &schema.Schema{Type: schema.TypeString},
-				Description: "Security group IDs bound to this interface. Can be changed in place. Defaults to the project's default group.",
+				Type:             schema.TypeList,
+				Optional:         true,
+				Computed:         true,
+				DiffSuppressFunc: sameMembers,
+				Elem:             &schema.Schema{Type: schema.TypeString},
+				Description:      "Security group IDs bound to this interface. Can be changed in place. Defaults to the project's default group.",
 			},
 			// An empty fixed_ips list means "no address" and leaves the interface
 			// unusable, so the attach requests one instead.
@@ -146,10 +145,8 @@ func resourceDtcloudVMNetworkInterfaceCreate(ctx context.Context, d *schema.Reso
 	vmID := d.Get("vm_id").(string)
 	networkID := d.Get("network_id").(string)
 
-	// Held across the attach and the wait, not just the call: the new port is
-	// identified by what appeared on the VM, so a second attach landing in
-	// between would be indistinguishable from this one's and both resources
-	// could adopt the same port.
+	// Held across attach and wait: the new port is identified by what appeared on
+	// the VM, so a parallel attach could otherwise claim the same port.
 	conf.Lock(vmID)
 	defer conf.Unlock(vmID)
 
@@ -212,11 +209,11 @@ func resourceDtcloudVMNetworkInterfaceRead(ctx context.Context, d *schema.Resour
 		d.Set("is_public", iface.IsPublic)
 		d.Set("port_security_enabled", iface.SpoofingProtection)
 
-		groups := make([]string, 0, len(iface.SecurityGroups))
+		groups := make([]interface{}, 0, len(iface.SecurityGroups))
 		for _, g := range iface.SecurityGroups {
 			groups = append(groups, g.ID)
 		}
-		d.Set("security_groups", groups)
+		d.Set("security_groups", keepOrder(d.Get("security_groups"), groups))
 		// The addresses the platform assigned, written back into the block the
 		// same way dtcloud_vm does it.
 		d.Set("fixed_ip", fixedIPBlocksOf(portAddresses(interfaces, i)))

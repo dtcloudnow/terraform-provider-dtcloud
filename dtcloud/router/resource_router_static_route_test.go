@@ -78,10 +78,8 @@ func TestOfflineDtcloudRouterStaticRoute_lifecycle(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed pins that
-// create waits for the route to appear rather than trusting the
-// acknowledgement. On an API that can say yes and mean no, reading the value
-// back is the only honest confirmation.
+// TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed: create
+// confirms the route by reading it back, not by the acknowledgement.
 func TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -110,10 +108,8 @@ func TestOfflineDtcloudRouterStaticRoute_createWaitsUntilTheRouteIsListed(t *tes
 	})
 }
 
-// TestOfflineDtcloudRouterStaticRoute_concurrentRoutesAllSurvive pins that the
-// routes of one router are applied one at a time. A route is added by rewriting
-// the whole list, so three applied at once would lose two of them. The provider
-// serialises them on the router id; without that, this test loses routes.
+// TestOfflineDtcloudRouterStaticRoute_concurrentRoutesAllSurvive: routes rewrite
+// the whole list, so they must be applied one at a time or some are lost.
 func TestOfflineDtcloudRouterStaticRoute_concurrentRoutesAllSurvive(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)

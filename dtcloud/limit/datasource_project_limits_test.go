@@ -9,10 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// The response is a flat object: an id plus one number per quota. -1 means
-// unlimited, and dt-go substitutes the word "Unlimited" for it before the
-// provider ever sees it — this fake keeps the -1 so that conversion is actually
-// exercised rather than assumed.
+// The response is an id plus one number per quota; -1 means unlimited. dt-go
+// turns -1 into "Unlimited", and the fake keeps -1 so that path is exercised.
 func fakeLimitAPI() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acctest.RequireAuth(w, r) {

@@ -9,11 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// fakeFlavorAPI stands in for the /openstack/flavors routes.
-//
-// The load balancer catalogue deliberately repeats a name across the two `ha`
-// settings, because the real one does: that is how HA is chosen, and it is why
-// a name on its own does not identify a flavor.
+// fakeFlavorAPI stands in for the flavor routes. Load balancer flavors repeat
+// each name for ha true and false, as on the platform.
 func fakeFlavorAPI() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acctest.RequireAuth(w, r) {

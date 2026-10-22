@@ -38,7 +38,7 @@ resource "dtcloud_lb_health_monitor" "web" {
 - `healthy_threshold` (Number) Consecutive successes before a member counts as healthy (1-10).
 - `interval` (Number) Seconds between probes (5-300).
 - `lb_id` (String) ID of the load balancer. Changing this forces a new resource to be created.
-- `pool_id` (String) ID of the pool to monitor. A pool can have only one monitor. Changing this forces a new resource to be created.
+- `pool_id` (String) ID of the pool to monitor: `dtcloud_lb_pool.<name>.pool_id`, or its `id`. A pool can have only one monitor. Changing this forces a new resource to be created.
 - `timeout` (Number) Seconds to wait for a probe response (5-60).
 - `type` (String) Probe type. One of: HTTP, HTTPS, TCP, PING. Changing this forces a new resource to be created.
 - `unhealthy_threshold` (Number) Consecutive failures before a member counts as unhealthy (1-10).

@@ -9,6 +9,6 @@ resource "dtcloud_snapshot" "nightly" {
 resource "dtcloud_volume" "restored" {
   name               = "app-data-restored"
   size               = 100
-  storage_policy     = "standard"
+  storage_policy     = dtcloud_snapshot.nightly.storage_policy
   source_snapshot_id = dtcloud_snapshot.nightly.id
 }

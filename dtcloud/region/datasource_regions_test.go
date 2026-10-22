@@ -1,18 +1,19 @@
 package region_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// The `metadata` block is the point of this fake. dt-go's typed response drops
-// it, so the data source parses the raw body — and one region here deliberately
-// has no metadata at all, because the provider has to cope with that rather
-// than assume every region carries it.
+// The metadata block is the point of this fake: dt-go's typed response drops
+// it, so the raw body is parsed, and one region has none.
 func fakeRegionAPI() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acctest.RequireAuth(w, r) {
@@ -68,6 +69,56 @@ data "dtcloud_regions" "all" {}
 					resource.TestCheckResourceAttr("data.dtcloud_regions.all", "regions.1.name", "Ankara-1a"),
 					resource.TestCheckResourceAttr("data.dtcloud_regions.all", "regions.1.available_services.#", "0"),
 				),
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudRegions_regionUnchanged: listing the regions must not move
+// the provider to one of them. The account's first region here is not the
+// configured one, and every request, the second read included, has to stay in
+// region 1.
+func TestOfflineDtcloudRegions_regionUnchanged(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !acctest.RequireAuth(w, r) {
+			return
+		}
+		if r.URL.Path != "/openstack/regions" {
+			acctest.NotFound(w, "no such route")
+			return
+		}
+		mu.Lock()
+		seen = append(seen, r.URL.Query().Get("serverId"))
+		mu.Unlock()
+		acctest.WriteJSON(w, http.StatusOK, map[string]any{
+			"regions": []map[string]any{{"id": 2, "name": "Ankara-1a"}, {"id": 1, "name": "Istanbul-1b"}},
+		})
+	}))
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig(server.URL) + `
+data "dtcloud_regions" "first" {}
+
+data "dtcloud_regions" "second" {
+  depends_on = [data.dtcloud_regions.first]
+}
+`,
+				Check: func(*terraform.State) error {
+					mu.Lock()
+					defer mu.Unlock()
+					for _, region := range seen {
+						if region != "1" {
+							return fmt.Errorf("a request went to region %q after the regions were listed: %v", region, seen)
+						}
+					}
+					return nil
+				},
 			},
 		},
 	})

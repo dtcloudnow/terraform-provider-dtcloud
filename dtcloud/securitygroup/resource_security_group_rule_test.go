@@ -11,13 +11,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// The three rules exercise three different shapes on the wire:
+// The three rules cover three wire shapes:
 //
-//	ssh    every field populated
-//	ping   a port field set and its pair omitted — for ICMP those are the type
-//	       and the code, not ports
-//	open   protocol and both ports omitted, which arrive as JSON nulls and must
-//	       not read back as a difference
+//	ssh    every field set
+//	ping   ICMP type set, code omitted
+//	open   protocol and ports omitted (JSON nulls, no diff on read)
 const rulesConfigTemplate = `
 resource "dtcloud_security_group" "web" {
   name = "tf-acc-sg-rules"
@@ -136,11 +134,9 @@ func TestOfflineDtcloudSecurityGroupRule_lifecycle(t *testing.T) {
 				),
 			},
 			{
-				// The same configuration again. The refresh re-reads the group, so its
-				// rule snapshot is now populated and the platform's display can be
-				// checked: cooked protocol names, port ranges as strings, and a
-				// referenced group rendered by name. None of that could be turned back
-				// into a rule, which is why the rule resource reads the raw endpoint.
+				// The refresh fills the group's display snapshot: cooked protocol names, port
+				// ranges as strings, groups by name. None of it converts back into a rule,
+				// which is why rules are read from the raw endpoint.
 				Config: rulesConfig(server.URL, pingRule),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("dtcloud_security_group.web", "inbound_rule.#", "4"),
@@ -263,10 +259,9 @@ resource "dtcloud_security_group_rule" "bad" {
 	})
 }
 
-// TestOfflineDtcloudSecurityGroupRule_icmpPortRangeIsNotComparedAsPorts guards a
-// rule that is easy to get wrong later: for ICMP the two port fields are the
-// message type and code, so a code below the type is ordinary — type 8 code 0
-// is a ping. The min <= max check is therefore restricted to tcp and udp.
+// TestOfflineDtcloudSecurityGroupRule_icmpTypeCodeOrder: for ICMP the port
+// fields are type and code, so a code below the type (type 8, code 0) is
+// valid. The min <= max check applies to tcp and udp only.
 func TestOfflineDtcloudSecurityGroupRule_icmpTypeCodeOrder(t *testing.T) {
 	api := newFakeSecurityGroupAPI()
 	server := httptest.NewServer(api)

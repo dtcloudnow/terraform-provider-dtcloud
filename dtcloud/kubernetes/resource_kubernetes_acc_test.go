@@ -18,10 +18,9 @@ import (
 // versionPattern is the shape of a Kubernetes version in the catalogue.
 var versionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
-// TestAccDtcloudKubernetes_serial runs the cluster tests one at a time. A cluster
-// takes tens of minutes to build and runs several machines, so the suite builds
-// as few as it can: one cluster carries the whole lifecycle, node groups
-// included, and a second one is spent on being deleted outside Terraform.
+// TestAccDtcloudKubernetes_serial runs the cluster tests one at a time. Clusters
+// are slow and costly, so one cluster carries the whole lifecycle and a second
+// is deleted outside Terraform.
 func TestAccDtcloudKubernetes_serial(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping long-running tests in short mode")
@@ -39,11 +38,9 @@ func TestAccDtcloudKubernetes_serial(t *testing.T) {
 // issued once, when the cluster is created.
 var clusterImportIgnore = []string{"external_network_id", "kubeconfig"}
 
-// testAccDtcloudKubernetesCluster_lifecycle builds a cluster and reads it back
-// through every Kubernetes data source; imports it; grows the default worker
-// group in place; adds a second node group, grows that and imports it; and
-// finally deletes the node group outside Terraform, which the next plan has to
-// rebuild without touching the cluster.
+// testAccDtcloudKubernetesCluster_lifecycle: create and read back through every
+// data source, import, grow the default group, add, grow and import a second
+// group, then delete it outside Terraform and expect only it to be rebuilt.
 func testAccDtcloudKubernetesCluster_lifecycle(t *testing.T) {
 	k := newTestAccK8s(t)
 	clusterName := "dtcloud_kubernetes_cluster.test"
@@ -247,11 +244,9 @@ func newTestAccK8s(t *testing.T) testAccK8s {
 	}
 }
 
-// testAccDtcloudKubernetesConfig builds a cluster with `workers` nodes in its
-// default group and, when groupNodes is above zero, a second node group of that
-// size. The nodes pull their images from the internet, so their network
-// gets a router to the external network and a DNS server; the version is the
-// latest the platform offers.
+// testAccDtcloudKubernetesConfig builds a cluster on the latest version with
+// `workers` default nodes and, when groupNodes > 0, a second group. The nodes
+// pull images from the internet, so the network gets a router and DNS.
 func testAccDtcloudKubernetesConfig(k testAccK8s, workers, groupNodes int) string {
 	config := fmt.Sprintf(`
 data "dtcloud_kubernetes_versions" "available" {}

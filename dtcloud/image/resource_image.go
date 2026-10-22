@@ -15,18 +15,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudImage manages a disk image captured from a volume.
-//
-// An image is created by asking a volume to become one, not by uploading a local
-// file: the upload endpoint answers 403 for customer accounts. Build the
-// contents by making a volume, then capture it.
-//
-// In place: name, os_distro, min_disk and visibility. Everything else is
-// ForceNew — nothing replaces the data of an existing image.
-//
-// `visibility = "public"` is refused, and `protected` is not exposed: it is
-// accepted at create time but cannot be cleared, which would leave the resource
-// impossible to destroy.
+// ResourceDtcloudImage manages an image captured from a volume (file upload is
+// not available to customers). name, os_distro, min_disk and visibility change
+// in place; the rest is ForceNew. Public visibility is refused, and protected
+// is not exposed because it cannot be cleared, which would block destroy.
 func ResourceDtcloudImage() *schema.Resource {
 	s := map[string]*schema.Schema{
 		"name": {
@@ -269,10 +261,8 @@ func resourceDtcloudImageRead(ctx context.Context, d *schema.ResourceData, meta 
 		d.Set("min_disk", minDisk)
 	}
 
-	// disk_format and container_format are absent from every read endpoint, so
-	// they keep whatever the configuration last set. After an import they are
-	// empty and the first plan wants to replace the image to "fix" that, which
-	// is why the lifecycle test ignores them on import.
+	// disk_format and container_format are never reported, so they keep the
+	// configured values; after an import they are empty.
 
 	setImageAttributes(d, details)
 
@@ -353,10 +343,9 @@ func resourceDtcloudImageDelete(ctx context.Context, d *schema.ResourceData, met
 	return nil
 }
 
-// createImageFromSnapshot has the platform build the image: it answers at once
-// with no id, and in the background turns the snapshot into a volume, captures
-// that and deletes it. The image is found the way a volume capture's is, by the
-// ids that were not there before.
+// createImageFromSnapshot lets the platform build the image in the background
+// (snapshot to volume, capture, delete). It answers with no id, so the image is
+// found by the ids that were not there before.
 func createImageFromSnapshot(ctx context.Context, d *schema.ResourceData, meta interface{}, client *dtgo.Client, name, snapshotID string) diag.Diagnostics {
 	before, err := imageIDs(ctx, client)
 	if err != nil {
@@ -416,10 +405,8 @@ func checkFormatsForSource(raw cty.Value) error {
 	return nil
 }
 
-// patchOp picks the operation for os_distro, which is an image property rather
-// than a field: `replace` is refused with "Property os_distro does not exist"
-// when the image has none — one built from a blank volume, or from a snapshot
-// of one — and `add` is what creates it.
+// patchOp picks the operation for os_distro, an image property: `replace` fails
+// when the image has none (e.g. built from a blank volume), so `add` is used.
 func patchOp(current string) string {
 	if current == "" {
 		return "add"

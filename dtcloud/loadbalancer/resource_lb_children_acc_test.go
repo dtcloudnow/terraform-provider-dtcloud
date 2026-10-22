@@ -246,10 +246,9 @@ func testAccDtcloudLBListener_insertHeaders(t *testing.T) {
 	})
 }
 
-// testAccDtcloudLBBalancingPool_terminatedHTTPS ends TLS at the load balancer
-// with a certificate made for the test, tells the members what the client
-// used, and adds a header in place. The certificate is ForceNew and not read
-// back, so it is left alone after the create.
+// testAccDtcloudLBBalancingPool_terminatedHTTPS terminates TLS with a test
+// certificate and adds a header in place. The certificate is ForceNew and not
+// read back.
 func testAccDtcloudLBBalancingPool_terminatedHTTPS(t *testing.T) {
 	name := acctest.RandomName("lb")
 	flavorID := acctest.LBFlavorID(t)

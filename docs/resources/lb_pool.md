@@ -37,7 +37,7 @@ resource "dtcloud_lb_pool" "web" {
 - `backend_protocol_port` (Number) Port used to reach the members. Changing this forces a new resource to be created.
 - `lb_algorithm` (String) Balancing algorithm. One of: LEAST_CONNECTIONS, ROUND_ROBIN, SOURCE_IP. Can be changed in place.
 - `lb_id` (String) ID of the load balancer this pool belongs to. Changing this forces a new resource to be created.
-- `listener_id` (String) ID of the listener that feeds this pool. Changing this forces a new resource to be created.
+- `listener_id` (String) ID of the listener that feeds this pool: `dtcloud_lb_listener.<name>.listener_id`, or its `id`. Changing this forces a new resource to be created.
 
 ### Optional
 

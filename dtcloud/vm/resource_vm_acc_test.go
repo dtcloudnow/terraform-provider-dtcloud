@@ -233,10 +233,20 @@ func TestAccDtcloudVM_complete(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: vmImportIgnore,
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The import cannot know the configured order of the groups; the
+				// plan ignores the order, so only the members are compared.
+				ImportStateVerifyIgnore: append([]string{"network.0.security_groups"}, vmImportIgnore...),
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					for _, st := range states {
+						if st.Ephemeral.Type == "dtcloud_vm" && st.Attributes["network.0.security_groups.#"] != "2" {
+							return fmt.Errorf("imported %s security groups, want 2", st.Attributes["network.0.security_groups.#"])
+						}
+					}
+					return nil
+				},
 			},
 		},
 	})

@@ -210,10 +210,9 @@ func TestOfflineDtcloudProvider_projectIDRequiredForSeveralProjects(t *testing.T
 	}
 }
 
-// TestOfflineDtcloudProvider_singleProjectNeedsNoProjectID: with one project in
-// the region there is nothing to choose, and project_id can be left out. The
-// user's selection belongs to another region, so the API works in the
-// region's only project -- and that is what is reported.
+// TestOfflineDtcloudProvider_singleProjectNeedsNoProjectID: with one project
+// project_id can be left out; the selection belongs to another region, so the
+// region's only project is used and reported.
 func TestOfflineDtcloudProvider_singleProjectNeedsNoProjectID(t *testing.T) {
 	api := newFakeSelection("proj-other-region")
 	api.region = []string{"proj-1"}

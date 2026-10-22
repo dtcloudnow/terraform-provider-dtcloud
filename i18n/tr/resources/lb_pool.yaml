@@ -23,10 +23,6 @@
   tr: |-
     Bu havuzun ait olduğu yük dengeleyicinin kimliği.
 - en: |-
-    ID of the listener that feeds this pool.
-  tr: |-
-    Bu havuzu besleyen dinleyicinin kimliği.
-- en: |-
     Whether to pin a client to the member it first reached. Can be changed in place.
   tr: |-
     İstemcinin ilk ulaştığı üyeye sabitlenip sabitlenmeyeceği. Yerinde değiştirilebilir.
@@ -82,3 +78,7 @@
     ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
   tr: |-
     Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    ID of the listener that feeds this pool: `dtcloud_lb_listener.<name>.listener_id`, or its `id`.
+  tr: |-
+    Bu pool'u besleyen listener'ın ID'si: `dtcloud_lb_listener.<ad>.listener_id` ya da `id`.

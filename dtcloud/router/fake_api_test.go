@@ -126,10 +126,8 @@ type fakeNetwork struct {
 	Cidr     string
 }
 
-// notFound writes the shape these routes send for a missing object: the network
-// layer's own error, with no numeric status code anywhere in the body. The
-// classification therefore rests on the message text — see
-// TestRouterNotFoundIsClassified.
+// notFound writes the shape these routes use for a missing object: no numeric
+// code, so classification rests on the text (see TestRouterNotFoundIsClassified).
 func notFound(w http.ResponseWriter, kind, message string) {
 	acctest.WriteJSON(w, http.StatusNotFound, map[string]any{
 		"error": map[string]any{

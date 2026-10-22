@@ -13,10 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudSnapshot manages a point-in-time copy of a volume. In place:
-// name and description. Size and storage policy come from the source volume, so
-// volume_id is ForceNew; the source may be attached to a running machine.
-// Restoring produces a volume and belongs to dtcloud_volume.source_snapshot_id.
+// ResourceDtcloudSnapshot manages a point-in-time copy of a volume. name and
+// description change in place; volume_id is ForceNew. Restoring is
+// dtcloud_volume.source_snapshot_id.
 func ResourceDtcloudSnapshot() *schema.Resource {
 	s := map[string]*schema.Schema{
 		"name": {

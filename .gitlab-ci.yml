@@ -1,18 +1,13 @@
-# CI for terraform-provider-dtcloud.
+# CI for terraform-provider-dtcloud: two documentation jobs.
 #
-# Two jobs, both about documentation:
+#   docs-check  every push: regenerates docs/ and fails if it differs from the
+#               commit, so schema changes never land with stale docs.
+#   docs-mr     default branch: converts docs/ for the docs site and opens a
+#               merge request there.
 #
-#   docs-check  runs on every push. Regenerates docs/ from the provider schema
-#               and fails if the result differs from the commit, so a schema
-#               change can never land with stale documentation behind it.
-#
-#   docs-mr     runs on the default branch. Converts docs/ into Docusaurus pages
-#               and opens a merge request against the docs site, the same way
-#               dt-cli does for the CLI reference.
-#
-# Both jobs stay off until their CI variables exist: DOCS_JOBS_ENABLED=true and
-# DOCS_RUNNER_TAG for docs-check, plus DOCS_PROJECT_PATH, DOCS_BOT_TOKEN,
-# DOCS_BOT_NAME and DOCS_BOT_EMAIL for docs-mr -- the same set dt-cli uses.
+# Both stay off until their CI variables exist: DOCS_JOBS_ENABLED=true and
+# DOCS_RUNNER_TAG, plus DOCS_PROJECT_PATH, DOCS_BOT_TOKEN, DOCS_BOT_NAME and
+# DOCS_BOT_EMAIL for docs-mr.
 
 stages:
   - check
@@ -27,10 +22,8 @@ variables:
 .docs_base:
   image: $DOCS_CI_IMAGE
   before_script:
-    # tfplugindocs builds the provider and asks it for its schema through the
-    # Terraform CLI, so a terraform binary has to be on PATH. It will download
-    # one itself if this step is ever dropped, which is slower and needs
-    # releases.hashicorp.com to be reachable.
+    # tfplugindocs needs a terraform binary on PATH; without this step it downloads
+    # one itself, which is slower.
     - apt-get update -qq && apt-get install -y -qq unzip curl make
     - curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
     - unzip -q -o /tmp/tf.zip -d /usr/local/bin

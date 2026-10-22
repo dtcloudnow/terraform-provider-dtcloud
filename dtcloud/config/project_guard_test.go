@@ -60,7 +60,8 @@ func TestGuardChecksEveryChangeAndCachesReads(t *testing.T) {
 	}
 	// ...but a change is checked afresh, and refused.
 	err := do(http.MethodPost)
-	if err == nil || !strings.Contains(err.Error(), "changed during the run, from p1 to name-p2 (p2)") {
+	if err == nil || !strings.Contains(err.Error(), "changed during the run, from p1 to name-p2 (p2)") ||
+		!strings.Contains(err.Error(), "another provider block in this configuration") {
 		t.Fatalf("want the create refused for the switch, got %v", err)
 	}
 	if len(sent) != 2 {
@@ -68,10 +69,8 @@ func TestGuardChecksEveryChangeAndCachesReads(t *testing.T) {
 	}
 }
 
-// A switch landing while a change is in flight cannot be stopped. The answer
-// still reaches the caller -- usually the change did land in the pinned project,
-// and recording it is what lets the next run find it -- but every request after
-// it fails, naming the change and what the API answered.
+// A switch during an in-flight change cannot be stopped. The answer still
+// reaches the caller, but every request after it fails and names the change.
 func TestGuardReportsAChangeCarriedOutDuringASwitch(t *testing.T) {
 	var mu sync.Mutex
 	selected := "p1"

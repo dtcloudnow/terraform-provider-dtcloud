@@ -427,3 +427,35 @@ func TestOfflineDtcloudSnapshot_rejectsHTMLInName(t *testing.T) {
 		},
 	})
 }
+
+// TestOfflineDtcloudSnapshot_policyRecordedOnce: retyping the source volume
+// makes the platform report the new type for its existing snapshots too. The
+// snapshot keeps the policy it was taken on, or a volume restored from it with
+// `storage_policy = dtcloud_snapshot.x.storage_policy` would be retyped as well.
+func TestOfflineDtcloudSnapshot_policyRecordedOnce(t *testing.T) {
+	api := newFakeSnapshotAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := bareSnapshotConfig(server.URL, "tf-acc-policy", "vol-0001", "")
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check:  resource.TestCheckResourceAttr("dtcloud_snapshot.test", "storage_policy", "standard"),
+			},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					for _, s := range api.snapshots {
+						s.VolumeTypeID = "type-0002"
+					}
+				},
+				Config: config,
+				Check:  resource.TestCheckResourceAttr("dtcloud_snapshot.test", "storage_policy", "standard"),
+			},
+		},
+	})
+}

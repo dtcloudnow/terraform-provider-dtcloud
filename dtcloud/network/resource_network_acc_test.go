@@ -302,10 +302,8 @@ resource "dtcloud_network" "test" {
 `, name)
 }
 
-// TestAccDtcloudNetwork_upgradeFromLastRelease applies with the last release
-// and plans with this code, which has to find nothing to change: upgrading the
-// provider must not touch anyone's networks. Only arguments the release knew
-// are used.
+// TestAccDtcloudNetwork_upgradeFromLastRelease applies with the last release and
+// plans with this code, which must find nothing to change.
 func TestAccDtcloudNetwork_upgradeFromLastRelease(t *testing.T) {
 	name := acctest.RandomName("net")
 	config := testAccDtcloudNetworkConfig_basic(name, "10.26.0.0/24")

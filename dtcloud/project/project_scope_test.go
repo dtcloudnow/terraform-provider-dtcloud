@@ -103,9 +103,8 @@ func TestOfflineDtcloudProvider_resourceStaysInItsProject(t *testing.T) {
 }
 
 // TestOfflineDtcloudProvider_unrecordedResourceNotDropped: a resource with no
-// recorded project -- from a state written before projects were recorded, or
-// being imported -- that is not found in the run's project may live in another
-// one the key reaches. It is reported, not dropped and built again.
+// recorded project that is missing may live in another of the key's projects,
+// so it is reported rather than dropped and built again.
 func TestOfflineDtcloudProvider_unrecordedResourceNotDropped(t *testing.T) {
 	api := &scopedAPI{fakeSelection: newFakeSelection("proj-1"), groups: map[string]string{}}
 	server := httptest.NewServer(api)

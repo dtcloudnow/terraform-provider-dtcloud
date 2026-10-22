@@ -11,12 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudVolumes lists the volumes visible to the caller.
-//
-// The list endpoint reports a flatter, differently-typed shape than the details
-// one: the attached VM's name and status are folded onto the volume and the size
-// arrives as "20 GB". The size is normalised back to an integer; everything else
-// is passed through as reported, and the `name` filter is applied here.
+// DataSourceDtcloudVolumes lists the visible volumes. The list endpoint's shape
+// differs from the details one; the size ("20 GB") is normalised to an integer
+// and the name filter is applied here.
 func DataSourceDtcloudVolumes() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists the volumes visible to the caller.",

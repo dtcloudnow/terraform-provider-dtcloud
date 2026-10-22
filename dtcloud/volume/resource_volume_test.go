@@ -318,10 +318,8 @@ data "dtcloud_volumes" "on_vm" {
 `, name, size, policy, attachedVMID)
 }
 
-// TestOfflineDtcloudVolume_attached covers the half of this package that only
-// applies to an attached volume, including volumeSettled treating `in-use` as a
-// resting state — growing a disk in use is the ordinary production case, and it
-// never passes through `available`. No VM is created; see attachTo().
+// TestOfflineDtcloudVolume_attached covers the attached case, including
+// `in-use` as a resting state: growing a disk in use never passes `available`.
 func TestOfflineDtcloudVolume_attached(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)

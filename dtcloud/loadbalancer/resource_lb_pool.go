@@ -12,11 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBPool manages a back-end pool attached to a listener.
-//
-// The id is `<lb-id>:<pool-id>`. Only the balancing algorithm and session
-// stickiness can be changed in place; the protocol, port and owning listener are
-// fixed at creation.
+// ResourceDtcloudLBPool manages a pool on a listener (id `<lb-id>:<pool-id>`).
+// Only the algorithm and session persistence change in place.
 func ResourceDtcloudLBPool() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages the back-end pool attached to a listener, and how it spreads connections across its members.",
@@ -38,11 +35,12 @@ func ResourceDtcloudLBPool() *schema.Resource {
 				Description:  "ID of the load balancer this pool belongs to.",
 			},
 			"listener_id": {
-				Type:         schema.TypeString,
-				Required:     true,
-				ForceNew:     true,
-				ValidateFunc: validation.NoZeroValues,
-				Description:  "ID of the listener that feeds this pool.",
+				Type:             schema.TypeString,
+				Required:         true,
+				ForceNew:         true,
+				ValidateFunc:     validation.NoZeroValues,
+				DiffSuppressFunc: sameBareID,
+				Description:      "ID of the listener that feeds this pool: `dtcloud_lb_listener.<name>.listener_id`, or its `id`.",
 			},
 			"backend_protocol": {
 				Type:         schema.TypeString,

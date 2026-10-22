@@ -8,13 +8,9 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
 )
 
-// TestImageNotFoundIsClassified is the rule that a missing image is recognised
-// as missing rather than as a failed request.
-//
-// It matters more here than in the other services: those answer with a numeric
-// code, while these routes hand back an HTML page wrapped in a string, so the
-// classification rests entirely on what that string contains. The bodies below
-// are copied from the live API rather than guessed.
+// TestImageNotFoundIsClassified: a missing image must be recognised as missing.
+// These routes return an HTML page in a string rather than a numeric code, so
+// the classification rests on the text. The bodies are copied from the API.
 func TestImageNotFoundIsClassified(t *testing.T) {
 	const id = "00000000-0000-0000-0000-000000000000"
 

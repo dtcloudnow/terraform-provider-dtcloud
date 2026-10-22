@@ -15,18 +15,13 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
 )
 
-// The API does not take a project with a request. It works in the project the
-// key's user last selected -- in the console or through the change endpoint --
-// one value per user, shared by every region and every session of that user. In
-// a region the selection does not belong to, the API falls back to the region's
-// first project.
+// The API takes no project per request: it works in the project the key's user
+// last selected (one value per user, shared by the console and every region),
+// falling back to the region's first project.
 //
-// So the provider settles the project once, when it is configured: it switches
-// to `project_id`, which is required as soon as the key reaches more than one
-// project in the region; with a single project it works in that one. Then it
-// pins that selection. projectGuard checks it before
-// the requests of the run, because a switch made elsewhere in the meantime would
-// otherwise send them, silently, to another project.
+// So the provider settles the project once at configure time -- project_id is
+// required when the key reaches more than one -- and projectGuard keeps a
+// switch made elsewhere from silently redirecting later requests.
 
 // Project is the project a configured provider works in.
 type Project struct {
@@ -144,23 +139,14 @@ func selectProject(ctx context.Context, client *dtgo.Client, wanted string) (pro
 	return sel, nil
 }
 
-// projectGuard sits in front of every API request and refuses to send one once
-// the user's selected project is no longer the one pinned at configure time.
+// projectGuard refuses to send a request once the user's selected project is
+// no longer the one pinned at configure time.
 //
-// Every request that changes something is preceded by a fresh read of the
-// selection: a create sent into the wrong project leaves a resource Terraform
-// does not know about. Reads, which the waiters send every few seconds, share
-// one check per recheckAfter; a read in the wrong project finds nothing and
-// fails or is caught on the next check.
-//
-// What the guard cannot prevent is a switch landing while a change is in
-// flight: the API reads the selection when it starts on the request, a moment
-// after the check, so the change may have been carried out in either project.
-// A change is therefore followed by a second read. If the selection moved, the
-// answer is still handed back -- most often the change did land in the pinned
-// project, and recording what it built is what lets the next run find it there
-// -- and every request after it fails, naming the change and what came back so
-// that it can be found in the other project if that is where it went.
+// Changes are preceded by a fresh read of the selection; reads share one check
+// per recheckAfter. A switch landing while a change is in flight cannot be
+// prevented, so each change is followed by another read: if the selection
+// moved, the answer is still returned and every later request fails, naming
+// the change so it can be found in the other project.
 type projectGuard struct {
 	base     http.RoundTripper
 	listURL  string
@@ -180,9 +166,12 @@ const recheckAfter = 3 * time.Second
 type errProjectMoved struct{ pinned, now, name string }
 
 func (e errProjectMoved) Error() string {
-	return fmt.Sprintf("the project this API key's user works in changed during the run, from %s to %s (%s) -- "+
-		"most likely selected in the console. Nothing more is sent, so that nothing lands in the wrong project. "+
-		"Run Terraform again: it selects the configured project_id again, or reports the one now selected",
+	return fmt.Sprintf("the project this API key's user works in changed during the run, from %s to %s (%s). "+
+		"It was switched in the console, by another Terraform run using the same key, or by another provider "+
+		"block in this configuration with a different project_id: one key works in one project at a time. "+
+		"Nothing more is sent, so that nothing lands in the wrong project. Run Terraform again: it selects the "+
+		"configured project_id again. To work in two projects at once, give each its own key (a sub-user), "+
+		"saved as a profile with `terraform-provider-dtcloud configure -profile`",
 		e.pinned, e.name, e.now)
 }
 

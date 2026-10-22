@@ -13,12 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudSecurityGroup manages a security group: a name and a
-// description, with its rules as dtcloud_security_group_rule resources.
-//
-// Nothing here is ForceNew — the platform refuses to destroy a group instances
-// reference, so rebuilding over a rename would deadlock. `inbound_rule` and
-// `outbound_rule` are a read-only display snapshot.
+// ResourceDtcloudSecurityGroup manages a group's name and description; rules
+// are dtcloud_security_group_rule. Nothing is ForceNew, since a group in use
+// cannot be deleted. inbound_rule and outbound_rule are a read-only snapshot.
 func ResourceDtcloudSecurityGroup() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a security group -- the set of firewall rules applied to a machine's network interfaces.",
@@ -113,10 +110,8 @@ func resourceDtcloudSecurityGroupRead(ctx context.Context, d *schema.ResourceDat
 func resourceDtcloudSecurityGroupUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 
-	// `name` goes every time: the update route marks it required. `description`
-	// goes when it has text or is being cleared. An empty one that was already
-	// empty stays out, so renaming a group that never had a description does not
-	// depend on the platform accepting an empty string.
+	// name is always sent (the route requires it). description is sent when set or
+	// being cleared, so renaming a group without one never sends an empty string.
 	params := dtgo.UpdateSecurityGroupParams{Name: d.Get("name").(string)}
 	if description := d.Get("description").(string); description != "" || d.HasChange("description") {
 		params.Description = &description
