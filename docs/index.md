@@ -19,10 +19,13 @@ both tools see the same API and behave the same way.
 ## Quick start
 
 1. In the DT Cloud console, create an API access key and secret key, and note your region id.
-2. Save them once with `terraform-provider-dtcloud configure`, or set the `DTCLOUD_*` environment
-   variables listed under "Authentication" below.
-3. Declare the provider in your configuration -- with `project_id` if your key reaches more than
-   one project -- and run `terraform init`, then `terraform apply`.
+2. Declare the provider in a configuration and run `terraform init`, which downloads the provider
+   into that folder.
+3. Save the credentials once with the provider's `configure` command -- the "Getting started" guide
+   shows how to run it from that folder -- or set the `DTCLOUD_*` environment variables listed under
+   "Authentication" below.
+4. Add `project_id` to the provider block if your key reaches more than one project, then run
+   `terraform apply`.
 
 The "Getting started" guide walks through a first machine step by step.
 
@@ -154,8 +157,10 @@ supplies it; `project_id` comes only from the first two, as "Projects" below exp
    The file holds a secret key, so it must be owner-readable only. The provider tightens a
    too-permissive file at its own default path and warns about one elsewhere.
 
-The provider binary doubles as its own setup command: `terraform-provider-dtcloud configure`
-prompts for the access key, secret key and region, verifies them against the API before saving, and
+The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary
+into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started"
+guide shows how to run it from there. It prompts for the access key, secret key and region,
+verifies them against the API before saving, and
 writes the file with the right permissions. When the key reaches more than one project it asks which
 one, and prints the `project_id` line for the provider block rather than saving it.
 `-profile <name>` saves a second account, selected with the `profile` argument or

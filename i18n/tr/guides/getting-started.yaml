@@ -47,10 +47,6 @@
   tr: |-
     Makineyi bir kez yapılandırın (önerilen)
 - en: |-
-    The command is the provider binary itself, so there is nothing extra to install. If it is not on your `PATH`, the error you get from `terraform plan` prints the full path to it.
-  tr: |-
-    Komut sağlayıcının çalıştırılabilir dosyasının kendisidir, bu yüzden ek bir şey kurmanız gerekmez. `PATH` üzerinde değilse, `terraform plan`'dan aldığınız hata onun tam yolunu yazdırır.
-- en: |-
     Declare the values as variables with no default and Terraform prompts for them on the first `plan`:
   tr: |-
     Değerleri varsayılanı olmayan değişkenler olarak tanımlayın; Terraform ilk `plan`'da onları sorar:
@@ -222,3 +218,23 @@
     The endpoint has a default, the DT Cloud console's API, so only the other three are asked for.
   tr: |-
     Adresin bir varsayılanı var, DT Cloud konsolunun API'si; bu yüzden yalnızca diğer üçü sorulur.
+- en: |-
+    The provider carries a `configure` command.
+  tr: |-
+    Provider'ın bir `configure` komutu vardır.
+- en: |-
+    The command is the provider binary itself, which Terraform downloads into the configuration's folder rather than onto your `PATH`, so typing `terraform-provider-dtcloud configure` alone ends in "command not found". Run `terraform init` in a folder whose `.tf` file declares the provider -- the `terraform` block from step 4 is enough -- then call the binary from there:
+  tr: |-
+    Komut provider'ın kendi dosyasıdır ve Terraform bu dosyayı `PATH`'inize değil, konfigürasyonun klasörüne indirir; bu yüzden yalnızca `terraform-provider-dtcloud configure` yazmak "command not found" hatasıyla biter. Provider'ı tanımlayan bir `.tf` dosyası olan bir klasörde -- 4. adımdaki `terraform` bloğu yeterlidir -- `terraform init` çalıştırın, ardından dosyayı oradan çağırın:
+- en: |-
+    For example, version 26.0.1 on Linux:
+  tr: |-
+    Örneğin Linux'ta 26.0.1 sürümü için:
+- en: |-
+    On Windows, in PowerShell:
+  tr: |-
+    Windows'ta, PowerShell'de:
+- en: |-
+    It is run once per machine, not once per configuration. Pass `-api-url` when your account is not on the default endpoint. A `terraform plan` without credentials also prints the full path to the command in its error.
+  tr: |-
+    Her konfigürasyon için değil, makine başına bir kez çalıştırılır. Hesabınız varsayılan adreste değilse `-api-url` verin. Kimlik bilgisi olmadan çalıştırılan bir `terraform plan` da hata mesajında komutun tam yolunu gösterir.

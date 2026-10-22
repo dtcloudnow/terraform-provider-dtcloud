@@ -194,3 +194,27 @@
     **A high-availability cluster is slower still.** Creating one with three control plane nodes and `autoscaling_enabled` took 33 minutes, and adding a node group to it about 20.
   tr: |-
     **Yüksek erişilebilir bir küme daha da yavaştır.** Üç kontrol düzlemi düğümlü ve `autoscaling_enabled` açık bir kümeyi oluşturmak 33 dakika, ona bir düğüm grubu eklemek yaklaşık 20 dakika sürdü.
+- en: |-
+    Node groups and autoscaling
+  tr: |-
+    Düğüm grupları ve otomatik ölçekleme
+- en: |-
+    The default worker group is set on this resource. Every other group is a `dtcloud_kubernetes_node_group` of its own, with its own flavor, size and labels, and is created, resized and deleted on its own.
+  tr: |-
+    Varsayılan worker grubu bu kaynakta ayarlanır. Diğer her grup kendi flavor'ı, boyutu ve etiketleriyle ayrı bir `dtcloud_kubernetes_node_group` kaynağıdır ve kendi başına oluşturulur, boyutlandırılır ve silinir.
+- en: |-
+    **The cluster autoscaler** is installed with `autoscaling_enabled = true` when the cluster is created. It cannot be added to a running cluster, and it costs nothing until a group uses it.
+  tr: |-
+    **Cluster autoscaler**, cluster oluşturulurken `autoscaling_enabled = true` ile kurulur. Çalışan bir cluster'a sonradan eklenemez ve bir grup kullanana kadar hiçbir maliyeti yoktur.
+- en: |-
+    **A group sized by the autoscaler** has an `autoscaling` block with `min_count` and `max_count`; on the default group it is `worker_autoscaling`. The bounds change in place.
+  tr: |-
+    **Boyutunu autoscaler'ın belirlediği bir grup**, `min_count` ve `max_count` içeren bir `autoscaling` bloğuna sahiptir; varsayılan grupta bu blok `worker_autoscaling`'dir. Sınırlar yerinde değişir.
+- en: |-
+    **A group of a fixed size** sets `node_count`, or `worker_count` on the default group, which also changes in place.
+  tr: |-
+    **Sabit boyutlu bir grup** `node_count`'u, varsayılan grupta ise `worker_count`'u ayarlar; bu da yerinde değişir.
+- en: |-
+    A group's flavor and labels are set when it is created: changing either replaces the group.
+  tr: |-
+    Bir grubun flavor'ı ve etiketleri oluşturulurken belirlenir: ikisinden birini değiştirmek grubu yeniden oluşturur.

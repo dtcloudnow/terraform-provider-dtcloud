@@ -16,6 +16,46 @@ A cluster has a control plane -- one node, or three with `high_availability` -- 
 worker node group, which this resource manages too. Add further worker groups with
 `dtcloud_kubernetes_node_group`.
 
+## Node groups and autoscaling
+
+The default worker group is set on this resource. Every other group is a
+`dtcloud_kubernetes_node_group` of its own, with its own flavor, size and labels, and is created,
+resized and deleted on its own.
+
+* **The cluster autoscaler** is installed with `autoscaling_enabled = true` when the cluster is
+  created. It cannot be added to a running cluster, and it costs nothing until a group uses it.
+* **A group sized by the autoscaler** has an `autoscaling` block with `min_count` and `max_count`;
+  on the default group it is `worker_autoscaling`. The bounds change in place.
+* **A group of a fixed size** sets `node_count`, or `worker_count` on the default group, which also
+  changes in place.
+
+```terraform
+resource "dtcloud_kubernetes_cluster" "apps" {
+  # ...
+  autoscaling_enabled = true
+
+  worker_flavor = "medium"
+  worker_autoscaling {
+    min_count = 1
+    max_count = 3
+  }
+}
+
+resource "dtcloud_kubernetes_node_group" "batch" {
+  cluster_id = dtcloud_kubernetes_cluster.apps.id
+  name       = "batch"
+  flavor     = "xlarge"
+  labels     = { workload = "batch" }
+
+  autoscaling {
+    min_count = 1
+    max_count = 5
+  }
+}
+```
+
+A group's flavor and labels are set when it is created: changing either replaces the group.
+
 ## Example Usage
 
 ```terraform

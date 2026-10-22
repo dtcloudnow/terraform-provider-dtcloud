@@ -39,17 +39,36 @@ Pick whichever way suits you — the provider takes them from the first place th
 
 ### Configure the machine once (recommended)
 
+The provider carries a `configure` command. It asks for the three values, checks them against the
+API before saving anything, and writes them to your user configuration directory with owner-only
+permissions. Every configuration on the machine then works with an empty provider block and no
+credentials in sight -- unless your key reaches more than one project; see below.
+
+The command is the provider binary itself, which Terraform downloads into the configuration's
+folder rather than onto your `PATH`, so typing `terraform-provider-dtcloud configure` alone ends in
+"command not found". Run `terraform init` in a folder whose `.tf` file declares the provider -- the
+`terraform` block from step 4 is enough -- then call the binary from there:
+
 ```sh
-terraform-provider-dtcloud configure
+terraform init
+.terraform/providers/registry.terraform.io/dtcloudnow/dtcloud/<version>/<os>_<arch>/terraform-provider-dtcloud_v<version> configure
 ```
 
-It asks for the three values, checks them against the API before saving anything, and writes
-them to your user configuration directory with owner-only permissions. Every configuration on
-the machine then works with an empty provider block and no credentials in sight -- unless your key
-reaches more than one project; see below.
+For example, version 26.0.1 on Linux:
 
-The command is the provider binary itself, so there is nothing extra to install. If it is not
-on your `PATH`, the error you get from `terraform plan` prints the full path to it.
+```sh
+.terraform/providers/registry.terraform.io/dtcloudnow/dtcloud/26.0.1/linux_amd64/terraform-provider-dtcloud_v26.0.1 configure
+```
+
+On Windows, in PowerShell:
+
+```powershell
+& (Get-ChildItem .terraform\providers\registry.terraform.io\dtcloudnow\dtcloud\*\*\terraform-provider-dtcloud_v*.exe).FullName configure
+```
+
+It is run once per machine, not once per configuration. Pass `-api-url` when your account is not
+on the default endpoint. A `terraform plan` without credentials also prints the full path to the
+command in its error.
 
 ### Or let Terraform ask, per configuration
 
