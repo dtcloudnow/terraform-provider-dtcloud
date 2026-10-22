@@ -29,19 +29,20 @@ terraform {
 provider "dtcloud" {}
 ```
 
-`terraform init` downloads it. The provider is also its own setup command, so save your
-credentials once:
+`terraform init` downloads it into the folder's `.terraform` directory, not onto your `PATH`. The
+provider is also its own setup command, so save your credentials once by calling it from there:
 
 ```sh
-terraform-provider-dtcloud configure
+terraform init
+.terraform/providers/registry.terraform.io/dtcloudnow/dtcloud/<version>/<os>_<arch>/terraform-provider-dtcloud_v<version> configure
 ```
 
 It asks for your access key, secret key and region, checks them against the API before saving
 anything, and writes them to your user configuration directory with owner-only permissions.
 Every configuration on the machine then works with the empty `provider` block above -- plus a
 `project_id` when the key reaches more than one project in the region, which `configure` asks for
-and prints. If the command is not on your `PATH`, run `terraform plan` without credentials: the
-error prints the full path to it.
+and prints. A `terraform plan` without credentials also prints the full path to the command in
+its error.
 
 Then describe what you want and apply it:
 

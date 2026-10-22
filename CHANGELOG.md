@@ -159,6 +159,12 @@ BUG FIXES:
   project to find the VIP port; the port is read once, at create or import.
 * docs: Examples no longer name storage policies that do not exist everywhere;
   they take one from `dtcloud_storage_policies`.
+* docs: `dtcloud_kubernetes_cluster` explains node groups and autoscaling up
+  front, with an example. `dtcloud_network` has a section on the subnet it
+  manages.
+* docs: The `configure` command was shown as if it were on the `PATH`, where
+  Terraform never puts it. The guide, the provider page and the README now show
+  how to run it from the folder `terraform init` downloads it into.
 * docs: `dtcloud_lb` explains how to attach a `dtcloud_elastic_ip` from the same
   configuration (its `port_id` set to `vip_port_id`): putting its address into
   `floating_ip` made the elastic IP detach it again on the next apply.

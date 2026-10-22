@@ -15,6 +15,17 @@ Manages a network and, when IPAM is enabled, the subnet inside it.
 One resource covers both because the API does not manage them apart: a single call creates the
 network and its subnet, and the details endpoint reports them together.
 
+## The subnet
+
+* **One per network.** With `ipam_enabled`, the default, the network has exactly one subnet: it is
+  created from `cidr` together with the network and deleted with it.
+* **Every subnet setting is an argument here.** `cidr`, `gateway_ip` or `no_gateway`, `enable_dhcp`,
+  `dns_nameservers` and `allocation_pools`. All but `cidr` change in place.
+* **Referring to the subnet.** Where an argument takes a subnet, such as `subnet_id` on
+  `dtcloud_kubernetes_cluster` or `vip_subnet_id` on `dtcloud_lb`, use this resource's `subnet_id`.
+  For a network managed elsewhere, the `dtcloud_network` data source reports the same subnet
+  attributes.
+
 ## Example Usage
 
 ```terraform

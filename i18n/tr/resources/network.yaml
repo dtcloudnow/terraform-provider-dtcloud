@@ -98,3 +98,19 @@
     ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
   tr: |-
     Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    The subnet
+  tr: |-
+    Subnet
+- en: |-
+    **One per network.** With `ipam_enabled`, the default, the network has exactly one subnet: it is created from `cidr` together with the network and deleted with it.
+  tr: |-
+    **Ağ başına bir tane.** `ipam_enabled` açıkken (varsayılan) ağın tam olarak bir subnet'i vardır: ağla birlikte `cidr`'dan oluşturulur ve ağla birlikte silinir.
+- en: |-
+    **Every subnet setting is an argument here.** `cidr`, `gateway_ip` or `no_gateway`, `enable_dhcp`, `dns_nameservers` and `allocation_pools`. All but `cidr` change in place.
+  tr: |-
+    **Her subnet ayarı burada bir argümandır.** `cidr`, `gateway_ip` ya da `no_gateway`, `enable_dhcp`, `dns_nameservers` ve `allocation_pools`. `cidr` dışında hepsi yerinde değişir.
+- en: |-
+    **Referring to the subnet.** Where an argument takes a subnet, such as `subnet_id` on `dtcloud_kubernetes_cluster` or `vip_subnet_id` on `dtcloud_lb`, use this resource's `subnet_id`. For a network managed elsewhere, the `dtcloud_network` data source reports the same subnet attributes.
+  tr: |-
+    **Subnet'e başvurmak.** Bir argüman subnet aldığında, örneğin `dtcloud_kubernetes_cluster` üzerindeki `subnet_id` ya da `dtcloud_lb` üzerindeki `vip_subnet_id`, bu kaynağın `subnet_id` değerini kullanın. Başka yerde yönetilen bir ağ için `dtcloud_network` data source'u aynı subnet özniteliklerini raporlar.

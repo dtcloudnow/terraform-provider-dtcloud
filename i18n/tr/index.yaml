@@ -151,18 +151,22 @@
   tr: |-
     DT Cloud konsolunda bir API access key ve secret key oluşturun ve bölge (region) id'nizi not edin.
 - en: |-
-    Save them once with `terraform-provider-dtcloud configure`, or set the `DTCLOUD_*` environment variables listed under "Authentication" below.
-  tr: |-
-    Bunları bir kez `terraform-provider-dtcloud configure` ile kaydedin ya da aşağıda "Authentication" başlığında listelenen `DTCLOUD_*` ortam değişkenlerini ayarlayın.
-- en: |-
-    Declare the provider in your configuration -- with `project_id` if your key reaches more than one project -- and run `terraform init`, then `terraform apply`.
-  tr: |-
-    Provider'ı konfigürasyonunuzda tanımlayın -- anahtarınız birden fazla projeye erişiyorsa `project_id` ile -- ve önce `terraform init`, sonra `terraform apply` çalıştırın.
-- en: |-
     The "Getting started" guide walks through a first machine step by step.
   tr: |-
     "Getting started" rehberi ilk makineyi adım adım anlatır.
 - en: |-
-    The provider binary doubles as its own setup command: `terraform-provider-dtcloud configure` prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file with the right permissions. When the key reaches more than one project it asks which one, and prints the `project_id` line for the provider block rather than saving it. `-profile <name>` saves a second account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
+    Declare the provider in a configuration and run `terraform init`, which downloads the provider into that folder.
   tr: |-
-    Provider ikilisi aynı zamanda kendi kurulum komutudur: `terraform-provider-dtcloud configure` access key, secret key ve bölgeyi sorar, kaydetmeden önce API'ye karşı doğrular ve dosyayı doğru izinlerle yazar. Anahtar birden fazla projeye erişiyorsa hangisi olduğunu sorar ve projeyi kaydetmek yerine provider bloğuna yazılacak `project_id` satırını gösterir. `-profile <ad>` ikinci bir hesap kaydeder; `profile` argümanı ya da `DTCLOUD_PROFILE` ile seçilir.
+    Provider'ı bir konfigürasyonda tanımlayın ve `terraform init` çalıştırın; provider o klasöre indirilir.
+- en: |-
+    Save the credentials once with the provider's `configure` command -- the "Getting started" guide shows how to run it from that folder -- or set the `DTCLOUD_*` environment variables listed under "Authentication" below.
+  tr: |-
+    Kimlik bilgilerini provider'ın `configure` komutuyla bir kez kaydedin -- "Getting started" rehberi onu o klasörden nasıl çalıştıracağınızı gösterir -- ya da aşağıda "Authentication" altında listelenen `DTCLOUD_*` ortam değişkenlerini ayarlayın.
+- en: |-
+    Add `project_id` to the provider block if your key reaches more than one project, then run `terraform apply`.
+  tr: |-
+    Anahtarınız birden fazla projeye erişiyorsa provider bloğuna `project_id` ekleyin, ardından `terraform apply` çalıştırın.
+- en: |-
+    The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started" guide shows how to run it from there. It prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file with the right permissions. When the key reaches more than one project it asks which one, and prints the `project_id` line for the provider block rather than saving it. `-profile <name>` saves a second account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
+  tr: |-
+    Provider dosyası aynı zamanda kendi kurulum komutudur: `configure`. Terraform bu dosyayı `PATH`'inize değil, konfigürasyonun `.terraform` klasörüne indirir; "Getting started" rehberi onu oradan nasıl çalıştıracağınızı gösterir. Erişim anahtarını, gizli anahtarı ve bölgeyi sorar, kaydetmeden önce API'ye karşı doğrular ve dosyayı doğru izinlerle yazar. Anahtar birden fazla projeye erişiyorsa hangisi olduğunu sorar ve projeyi kaydetmek yerine provider bloğu için `project_id` satırını yazdırır. `-profile <name>` ikinci bir hesabı kaydeder; bu hesap `profile` argümanı ya da `DTCLOUD_PROFILE` ile seçilir.
