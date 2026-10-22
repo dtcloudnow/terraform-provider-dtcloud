@@ -16,7 +16,7 @@ const internalInterface = "Internal interface"
 func init() {
 	resource.AddTestSweepers("dtcloud_router", &resource.Sweeper{
 		Name:         "dtcloud_router",
-		Dependencies: []string{"dtcloud_vm"},
+		Dependencies: []string{"dtcloud_vm", "dtcloud_vpn"},
 		F:            sweepRouters,
 	})
 }

@@ -17,17 +17,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudKubernetesCluster manages a Kubernetes cluster together with
-// its default worker node group. Further worker groups are
-// dtcloud_kubernetes_node_group resources.
+// ResourceDtcloudKubernetesCluster manages a cluster and its default worker
+// group; further groups are dtcloud_kubernetes_node_group. Only the default
+// group's size or autoscaling bounds change in place; everything else,
+// including the version, is fixed at build time.
 //
-// In place: the default worker group's size or autoscaling bounds. Everything
-// else is fixed when the cluster is built, the Kubernetes version included: the
-// platform does not offer upgrades yet.
-//
-// network_id, subnet_id, external_network_id, floating_ip_enabled,
-// master_lb_floating_ip_enabled, monitoring_enabled and labels are never
-// reported back, so they cannot drift and an import recovers only the network.
+// The network, floating IP, monitoring and label arguments are never reported
+// back, so they cannot drift.
 func ResourceDtcloudKubernetesCluster() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a Kubernetes cluster: its control plane, its default worker node group, and a kubeconfig to reach it.",
@@ -478,14 +474,9 @@ func resourceDtcloudKubernetesClusterRead(ctx context.Context, d *schema.Resourc
 }
 
 // inferAfterImport fills in the write-only arguments an import can work out.
-// The API address in the kubeconfig gives the floating IPs away: a cluster
-// without a load balancer serves the API on its control plane node, so an
-// address outside the cluster's network is a floating IP, and the public network
-// is the one whose range holds it. Behind a load balancer the address says
-// nothing about the nodes, so nothing is inferred there.
-//
-// monitoring_enabled is reported nowhere; it is recorded as its default, which
-// is what an import of a cluster built without it needs to plan clean.
+// Without a load balancer the API is served on the control plane node, so an
+// address outside the cluster's network is a floating IP and the public network
+// is the one containing it. monitoring_enabled is set to its default.
 func inferAfterImport(ctx context.Context, client *dtgo.Client, d *schema.ResourceData, networkText string, ha bool) {
 	d.Set("monitoring_enabled", false)
 	d.Set("floating_ip_enabled", false)

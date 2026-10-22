@@ -10,20 +10,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// Every resource lives in one project, and the API answers in one project at a
-// time -- the one the provider settled on (see config/project.go). Read in any
-// other, a resource is simply not there, and a resource that is not there is
-// dropped from state and planned again: the original is left behind, out of
-// Terraform's reach, and a duplicate is built.
+// Every resource records the project it was created or imported in. The API
+// answers in one project at a time, so a resource read in another one looks
+// deleted and would be built again. Operations from another project are refused
+// instead. Routers and snapshots report their project themselves.
 //
-// So every resource records the project it was created or imported in, and an
-// operation in another project is refused before it reaches the API. Routers
-// and snapshots already report their project, and that attribute is used as it
-// is.
-//
-// A resource from a state written before projects were recorded has none. Not
-// found, it may have been deleted -- or live in another of the key's projects.
-// Where the key reaches others, that is reported instead of dropping it.
+// A resource with no recorded project that is missing is reported, not dropped,
+// when the key reaches other projects it may live in.
 
 const projectIDDescription = "ID of the project the resource belongs to, recorded when it is created or imported. " +
 	"A run configured for another project refuses to touch it, rather than find it missing and build it again."

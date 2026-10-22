@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
 #
 # Regenerate the Terraform documentation and open a merge request against the
-# Docusaurus site with the result.
-#
-# This mirrors dt-cli's scripts/ci/docs-mr.sh so both products publish the same
-# way, with one difference: the CLI generates Docusaurus pages directly, while
-# the provider generates Registry pages into docs/ first and converts those. The
-# Registry copy is the canonical one, so this script regenerates it and refuses
-# to continue if it does not match what is committed -- a docs update must come
-# from a `make docs` the author actually ran, not from CI quietly fixing it up.
+# docs site. docs/ (Registry format) is canonical, so the script stops if the
+# regenerated copy differs from the commit: docs must come from `make docs`.
 #
 # Required CI variables:
-#   DOCS_PROJECT_PATH  namespace/project of the Docusaurus repo
+#   DOCS_PROJECT_PATH  namespace/project of the docs site repo
 #   DOCS_BOT_TOKEN     token with write access to it
 #   DOCS_BOT_NAME      commit author name
 #   DOCS_BOT_EMAIL     commit author email
@@ -103,8 +97,7 @@ if [ -n "$VIOLATIONS" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. The site must still build. onBrokenLinks is 'throw', so a bad generated
-#    link fails here rather than on the live site.
+# 5. The site must still build; broken links fail here, not on the live site.
 # ---------------------------------------------------------------------------
 echo "==> validating the docs site build"
 if ! npm ci --no-audit --no-fund; then

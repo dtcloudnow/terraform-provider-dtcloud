@@ -14,16 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudRouterStaticRoute adds one static route to a router.
-//
-// The id is `<router-id>:<destination>:<next-hop>`, which is also what a route
-// is: the pair identifies it and there is nothing else to change, so both parts
-// are ForceNew.
-//
-// A route is added by reading the router's whole route list, editing it and
-// writing it back, so the routes of one router are serialised on its id — two
-// applied at once would overwrite each other. The request is acknowledged before
-// the route is visible, so create waits until it appears in the list.
+// ResourceDtcloudRouterStaticRoute adds one static route to a router (id
+// `<router-id>:<destination>:<next-hop>`). destination and next_hop change in
+// place. Routes are written by rewriting the router's whole list, so they are
+// serialised on the router id, and create waits until the route is listed.
 func ResourceDtcloudRouterStaticRoute() *schema.Resource {
 	return &schema.Resource{
 		Description: "Adds one static route to a router: traffic for a destination is sent to a next hop instead of out of the gateway.",
@@ -156,10 +150,9 @@ func resourceDtcloudRouterStaticRouteRead(ctx context.Context, d *schema.Resourc
 	return nil
 }
 
-// resourceDtcloudRouterStaticRouteUpdate swaps the route for its new form in one
-// write, so there is no moment without it. The endpoint answers 200 having
-// changed nothing when the route it is given is not there; hence the check
-// before and the wait after, both under the lock.
+// resourceDtcloudRouterStaticRouteUpdate swaps the route in one write, so it is
+// never missing. The endpoint answers 200 for a route it does not find, hence
+// the check before and the wait after, both under the lock.
 func resourceDtcloudRouterStaticRouteUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	conf := meta.(*config.CombinedConfig)
 	client := conf.DTClient()

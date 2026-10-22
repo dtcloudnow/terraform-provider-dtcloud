@@ -6,16 +6,15 @@ terraform {
   }
 }
 
-# Credentials, region and endpoint come from the environment. `api_endpoint` is
-# required: the provider will not guess which environment to build in.
+# Credentials, region and endpoint come from the environment, or from running
+# `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_API_URL=<your DT Cloud API base URL, ending in /api/v1>
-#   export DTCLOUD_REGION_ID=<region/server id>
+#   export DTCLOUD_API_URL=<DT Cloud API base URL, ending in /api/v1>
+#   export DTCLOUD_REGION_ID=<region id>
 #
-# Or run `terraform-provider-dtcloud configure` once and drop them all.
-# Required when the key reaches more than one project in the region; the
-# provider's error lists them. Pass it with -var or in terraform.tfvars.
+# project_id is required when the key reaches more than one project in the
+# region; the provider's error lists them.
 variable "project_id" {
   type    = string
   default = null
@@ -47,7 +46,14 @@ variable "security_group_id" {
 
 variable "volume_type" {
   type        = string
-  description = "Storage policy the boot disk is created on. Required."
+  description = "Storage policy the boot disk is created on. Leave empty to use the first one this project can create disks on."
+  default     = ""
+}
+
+data "dtcloud_storage_policies" "available" {}
+
+locals {
+  volume_type = var.volume_type != "" ? var.volume_type : data.dtcloud_storage_policies.available.names[0]
 }
 
 resource "dtcloud_ssh_key" "example" {
@@ -78,7 +84,7 @@ resource "dtcloud_vm" "example" {
     device_type           = "disk"
     destination_type      = "volume"
     delete_on_termination = true
-    volume_type           = var.volume_type
+    volume_type           = local.volume_type
     uuid                  = var.image_id
   }
 }
@@ -101,9 +107,8 @@ output "flavor" {
 }
 
 # --- Attachments added after boot -------------------------------------------
-# Interfaces and volumes declared inside dtcloud_vm live and die with the VM.
-# These two resources manage the ones added afterwards, each with its own
-# lifecycle.
+# Interfaces and volumes inside dtcloud_vm live and die with the VM; these
+# resources manage ones added later, with their own lifecycle.
 
 variable "extra_network_id" {
   type        = string

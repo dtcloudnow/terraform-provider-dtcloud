@@ -157,10 +157,8 @@ resource "dtcloud_network" "plain" {
 				PlanOnly: true,
 			},
 			{
-				// The import that caught a real bug: enable_dhcp has a schema default
-				// of true and no subnet to read it from, so a read that left it alone
-				// imported false and the resulting "update" reached the subnet endpoint
-				// with no subnet to update.
+				// Import once imported enable_dhcp as false (schema default true, no subnet to
+				// read it from), and the resulting update failed.
 				ResourceName:      "dtcloud_network.plain",
 				ImportState:       true,
 				ImportStateVerify: true,

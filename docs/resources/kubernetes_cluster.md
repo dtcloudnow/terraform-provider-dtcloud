@@ -33,7 +33,7 @@ resource "dtcloud_kubernetes_cluster" "apps" {
   worker_floating_ip_disabled = true
 
   master_flavor         = "medium"
-  storage_policy        = "default"
+  storage_policy        = data.dtcloud_storage_policies.available.policies[0].name
   container_volume_size = 20
 
   # The default worker group: a fixed size here, or worker_autoscaling.

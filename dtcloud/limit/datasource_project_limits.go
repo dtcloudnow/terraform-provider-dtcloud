@@ -15,11 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudProjectLimits reports every quota the platform tracks for a
-// project — limits only; `dtcloud_project_quotas` has usage alongside.
-//
-// The keys are the platform's and it can add more, so they arrive as a map:
-// `data.dtcloud_project_limits.mine.quotas["cores"]`.
+// DataSourceDtcloudProjectLimits reports every quota limit of a project
+// (dtcloud_project_quotas adds usage). The keys are the platform's, so they
+// arrive as a map: `data.dtcloud_project_limits.mine.quotas["cores"]`.
 func DataSourceDtcloudProjectLimits() *schema.Resource {
 	return &schema.Resource{
 		Description: "Reports every quota the platform tracks for a project.",

@@ -171,10 +171,8 @@ func TestPermissionsAreTightenedAtTheDefaultPath(t *testing.T) {
 	}
 
 	isolateConfigHome(t)
-	// Ask for the path rather than assembling it: the configuration directory is
-	// $XDG_CONFIG_HOME on Linux but "Library/Application Support" under $HOME on
-	// macOS, so a hand-built path writes the file somewhere Load never reads and
-	// the test passes on one platform while proving nothing on another.
+	// Ask for the path rather than build it: the directory differs per OS, and a
+	// hand-built path would make the test pass without testing anything.
 	path, err := DefaultPath()
 	if err != nil {
 		t.Fatal(err)

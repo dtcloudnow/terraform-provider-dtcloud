@@ -61,17 +61,11 @@ func (c *CombinedConfig) Project() Project { return c.project }
 // reaches only the one the run works in.
 func (c *CombinedConfig) OtherProjects() []Project { return c.otherProjects }
 
-// Lock serialises the resources that share a key, and Unlock releases it.
+// Lock serialises the resources that share a key; Unlock releases it.
 //
-// Some endpoints apply a change by reading a list, editing it and writing the
-// whole list back. Two resources acting on the same parent at the same time
-// both read the old list, and the second write undoes the first — Terraform
-// applies up to ten resources in parallel by default, so this is the ordinary
-// case rather than a rare one. Resources built on such an endpoint take this
-// lock on the parent's id for the whole read-modify-write.
-//
-// The key is a caller's choice; use one that names the object being rewritten,
-// such as the router id behind a static route.
+// Some endpoints change a list by reading it and writing it back whole, so two
+// parallel writers on the same parent lose one change. Lock the parent's id
+// (e.g. the router behind a static route) for the whole read-modify-write.
 func (c *CombinedConfig) Lock(key string) {
 	c.mutexFor(key).Lock()
 }
@@ -108,10 +102,9 @@ func (c *CombinedConfig) StoragePolicyNames(ctx context.Context) map[string]stri
 	return c.policies
 }
 
-// Client validates the configuration and builds an authenticated dt-go client.
-// Values resolve highest-first: provider block, environment, configuration file.
-// Access key, secret key and region are all mandatory. Warnings are returned
-// rather than logged, for the caller to surface.
+// Client validates the configuration and builds the dt-go client. Values
+// resolve provider block, then environment, then configuration file. Warnings
+// are returned for the caller to surface.
 func (c *Config) Client() (client *CombinedConfig, warnings []string, err error) {
 	accessKey, secretKey := c.AccessKey, c.SecretKey
 	endpoint, regionID := c.APIEndpoint, c.RegionID
@@ -163,12 +156,8 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 			path, setupCommand())
 	}
 
-	// Required, and deliberately so. Left empty the SDK falls back to a built-in
-	// address, which means a configuration that simply forgot the endpoint still
-	// builds a working client — pointed at whichever environment that default
-	// names. Nothing fails, so the mistake surfaces much later as resources that
-	// cannot be found in the console. Refusing here removes the guess entirely:
-	// the environment is always something the configuration said out loud.
+	// Required on purpose: an empty endpoint would fall back to the SDK's
+	// default environment and the mistake would only show up much later.
 	if endpoint == "" {
 		return nil, warnings, fmt.Errorf(
 			"`api_endpoint` must be set. It decides which environment every resource is\n"+

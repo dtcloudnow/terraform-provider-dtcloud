@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -321,5 +322,35 @@ func TestProviderBlockAdvice(t *testing.T) {
 				t.Errorf("profile %q, project %q: %q missing from\n%s", tc.profile, tc.project.ID, w, got)
 			}
 		}
+	}
+}
+
+// TestRunWithoutInputDoesNotLoop: run from a script or CI with several projects
+// and no -project-id, the question cannot be answered. It has to fail with a
+// way out, not ask again forever.
+func TestRunWithoutInputDoesNotLoop(t *testing.T) {
+	server := fakeAccount()
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	var out, errOut bytes.Buffer
+
+	done := make(chan int, 1)
+	go func() {
+		done <- Run([]string{"-access-key", "AK", "-secret-key", "SK", "-region-id", "1", "-api-url", server.URL, "-config-file", path},
+			strings.NewReader(""), &out, &errOut)
+	}()
+	select {
+	case code := <-done:
+		if code == 0 {
+			t.Fatal("want a failure without a project to work in")
+		}
+		if !strings.Contains(errOut.String(), "pass -project-id") {
+			t.Errorf("stderr does not say how to choose:\n%s", errOut.String())
+		}
+		if n := strings.Count(out.String(), "Enter a number"); n > 0 {
+			t.Errorf("asked again %d times", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still asking after 5s")
 	}
 }

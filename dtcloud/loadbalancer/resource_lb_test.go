@@ -67,13 +67,9 @@ data "dtcloud_lb_vms" "candidates" {
 `, lbName, algorithm, interval)
 }
 
-// TestOfflineDtcloudLB_lifecycle drives the full tree: create → read → re-plan →
-// in-place changes on the pool and the health monitor → import → destroy.
-// TestOfflineDtcloudLB_destroyAfterDeletedOutside covers a destroy that works
-// from state recorded before the load balancer was deleted outside Terraform,
-// as `terraform destroy -refresh=false` does. Every delete first waits for the
-// load balancer to settle; with it gone, that wait has to end in "already
-// deleted", for its listener as much as for the load balancer itself.
+// TestOfflineDtcloudLB_destroyAfterDeletedOutside: a destroy from state saved
+// before the load balancer was deleted outside Terraform (as with
+// `destroy -refresh=false`) must treat it, and its listener, as already gone.
 func TestOfflineDtcloudLB_destroyAfterDeletedOutside(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
@@ -111,6 +107,8 @@ resource "dtcloud_lb_listener" "test" {
 	})
 }
 
+// TestOfflineDtcloudLB_lifecycle drives the full tree: create, read, re-plan,
+// in-place changes on the pool and health monitor, import and destroy.
 func TestOfflineDtcloudLB_lifecycle(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
@@ -346,11 +344,8 @@ resource "dtcloud_lb_balancing_pool" "test" {
 	})
 }
 
-// TestOfflineDtcloudLB_concurrentChildrenGetTheirOwnIDs creates several children of
-// one load balancer in a single apply. Each child learns its id from what
-// appeared in a list after its create; without the per-load-balancer lock two
-// of them in flight adopt the same id. Found live: four balancing pools
-// created together all claimed one.
+// TestOfflineDtcloudLB_concurrentChildrenGetTheirOwnIDs: without the lock,
+// children created together could claim the same id.
 func TestOfflineDtcloudLB_concurrentChildrenGetTheirOwnIDs(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
@@ -638,10 +633,8 @@ resource "dtcloud_lb_balancing_pool" "test" {
 	})
 }
 
-// TestOfflineDtcloudLBListener_timeoutsInMilliseconds pins the listener timeouts to
-// the unit the schema promises. Found live: the update endpoint takes seconds
-// and multiplies them itself, so milliseconds sent as they were landed a
-// thousand times too long — 30 seconds became over eight hours.
+// TestOfflineDtcloudLBListener_timeoutsInMilliseconds: the update endpoint takes
+// seconds, so milliseconds sent as-is landed 1000 times too long.
 func TestOfflineDtcloudLBListener_timeoutsInMilliseconds(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
@@ -707,10 +700,9 @@ resource "dtcloud_lb" "test" {
 `, floatingIP, externalNetwork)
 }
 
-// TestOfflineDtcloudLB_newFloatingIP asks for an address with "NEW". It has to reach
-// the API under the key the API reads, come back as the address without the
-// plan wanting a rebuild, and be released with the load balancer: the platform
-// only detaches it.
+// TestOfflineDtcloudLB_newFloatingIP: "NEW" must reach the API under the key it
+// reads, come back as the address without a planned rebuild, and be released
+// with the load balancer.
 func TestOfflineDtcloudLB_newFloatingIP(t *testing.T) {
 	api := newFakeLBAPI()
 	server := httptest.NewServer(api)
@@ -798,4 +790,130 @@ func TestOfflineDtcloudLB_floatingIPMistakesStopBeforeCreate(t *testing.T) {
 	if api.creates != 0 {
 		t.Fatalf("a load balancer was created for an address that does not exist")
 	}
+}
+
+// TestOfflineDtcloudLB_listReadOnlyForThePort: only the list reports the VIP
+// port, which never changes. The list is read once, after the create, and not
+// on every refresh, where it would fetch every load balancer of the project.
+func TestOfflineDtcloudLB_listReadOnlyForThePort(t *testing.T) {
+	api := newFakeLBAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_lb" "test" {
+  name           = "tf-acc-lb-list"
+  flavor_id      = "lb-flavor"
+  vip_network_id = "net-1"
+}
+`
+	lists := func(want int) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			if api.lbLists != want {
+				return fmt.Errorf("the load balancer list was read %d times, want %d", api.lbLists, want)
+			}
+			return nil
+		}
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("dtcloud_lb.test", "vip_port_id"),
+					lists(1),
+				),
+			},
+			{
+				// Several refreshes later, still the one read.
+				Config: config,
+				Check:  lists(1),
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudLB_childrenReferencedByID: a customer naturally wires the
+// children together with `.id`, the `<lb-id>:<child-id>` form, while the API
+// reports bare ids. That must not plan a replacement on every run.
+func TestOfflineDtcloudLB_childrenReferencedByID(t *testing.T) {
+	api := newFakeLBAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_lb" "test" {
+  name           = "tf-acc-lb-ids"
+  flavor_id      = "lb-flavor"
+  vip_network_id = "net-1"
+}
+
+resource "dtcloud_lb_listener" "test" {
+  lb_id         = dtcloud_lb.test.id
+  protocol      = "HTTP"
+  protocol_port = 80
+}
+
+resource "dtcloud_lb_pool" "test" {
+  lb_id                 = dtcloud_lb.test.id
+  listener_id           = dtcloud_lb_listener.test.id
+  backend_protocol      = "HTTP"
+  backend_protocol_port = 8080
+  lb_algorithm          = "ROUND_ROBIN"
+}
+
+resource "dtcloud_lb_health_monitor" "test" {
+  lb_id               = dtcloud_lb.test.id
+  pool_id             = dtcloud_lb_pool.test.id
+  type                = "HTTP"
+  interval            = 10
+  timeout             = 5
+  healthy_threshold   = 2
+  unhealthy_threshold = 3
+  url_path            = "/healthz"
+}
+
+resource "dtcloud_lb_member" "test" {
+  lb_id             = dtcloud_lb.test.id
+  pool_id           = dtcloud_lb_pool.test.id
+  address           = "10.0.0.11"
+  compute_server_id = "vm-1"
+  protocol_port     = 8080
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: config},
+			{Config: config, PlanOnly: true},
+		},
+	})
+}
+
+// TestOfflineDtcloudLB_newFloatingIPReferencedOnFirstApply: "NEW" is known when
+// planning, so anything referencing floating_ip would take "NEW" in the apply
+// that creates the load balancer. It must get the address instead.
+func TestOfflineDtcloudLB_newFloatingIPReferencedOnFirstApply(t *testing.T) {
+	api := newFakeLBAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := lbWithFloatingIP(server.URL, "NEW", "ext-1") + `
+output "address" {
+  value = dtcloud_lb.test.floating_ip
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check:  resource.TestCheckOutput("address", "203.0.113.10"),
+			},
+			{Config: config, PlanOnly: true},
+		},
+	})
 }

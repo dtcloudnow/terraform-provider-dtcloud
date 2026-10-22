@@ -54,3 +54,7 @@
     ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
   tr: |-
     Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    **The id follows the route.** It is `<router-id>:<destination>:<next-hop>`, so changing either end changes it. The plan still shows the old id, and anything that reads `id` sees the new one only on the next run; reference `destination` and `next_hop` instead.
+  tr: |-
+    **Kimlik rotayı izler.** Kimlik `<router-id>:<destination>:<next-hop>` biçimindedir, bu yüzden iki uçtan birini değiştirmek onu da değiştirir. Plan yine eski kimliği gösterir ve `id` okuyan her şey yenisini ancak bir sonraki koşuda görür; bunun yerine `destination` ve `next_hop` alanlarına başvurun.

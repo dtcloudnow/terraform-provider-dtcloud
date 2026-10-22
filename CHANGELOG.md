@@ -36,6 +36,10 @@ FEATURES:
 * **New Data Source:** `dtcloud_kubernetes_clusters`
 * **New Data Source:** `dtcloud_kubernetes_kubeconfig`
 * **New Data Source:** `dtcloud_kubernetes_versions`
+* **New Resource:** `dtcloud_vpn` -- a site-to-site IPsec VPN from a router to a
+  peer gateway, with its IKE and IPsec policies.
+* **New Data Source:** `dtcloud_vpn`
+* **New Data Source:** `dtcloud_vpns`
 * provider: New `project_id` argument (`DTCLOUD_PROJECT_ID`). The project is
   settled when the provider starts, and if it is switched elsewhere while
   Terraform runs -- in the console, say -- the run stops instead of sending its
@@ -80,6 +84,10 @@ ENHANCEMENTS:
 
 BUG FIXES:
 
+* data-source/dtcloud_regions: Reading it moved the provider to the first
+  region listed, so every later call of the same run went to that region:
+  reads came back empty or failed ("is not a valid project"), and creates could
+  land there. The region is now left as configured.
 * resource/dtcloud_lb: `floating_ip` was sent under a field name the API ignores,
   so no address was ever attached on create.
 * resource/dtcloud_lb: A load balancer in `ERROR` can be destroyed. A load
@@ -118,6 +126,45 @@ BUG FIXES:
   policy.
 * resource/dtcloud_vm: A destroy waits for a build, reboot, migration or resize
   in progress to finish instead of sending the delete in the middle of it.
+* resource/dtcloud_vm, resource/dtcloud_vm_network_interface: With two or more
+  `security_groups`, every plan showed the list being reordered, because the
+  platform reports a port's groups in its own order. A list that only differs
+  in order no longer shows a change, after an import as well.
+* resource/dtcloud_vm: After a `state` change, anything referencing `status` --
+  an output, another resource -- got the old value, and only the next run
+  caught up. `status` now shows as known after apply in such a plan.
+* resource/dtcloud_lb: With `floating_ip = "NEW"`, anything referencing
+  `floating_ip` in the apply that created the load balancer got `NEW` instead of
+  the address, and the create could finish before the platform attached it. The
+  address is now planned as unknown and the create waits until it is reported.
+* resource/dtcloud_lb_pool, resource/dtcloud_lb_member,
+  resource/dtcloud_lb_health_monitor, resource/dtcloud_lb_listener: A sibling
+  referenced by its `id` (`<lb-id>:<child-id>`) instead of `listener_id` or
+  `pool_id` planned a replacement on every run. Both forms are now equivalent.
+* resource/dtcloud_snapshot: Retyping the source volume changed the reported
+  `storage_policy` of its existing snapshots, so a volume restored with
+  `storage_policy = dtcloud_snapshot.x.storage_policy` was retyped too. The
+  snapshot keeps the policy it was taken on.
+* resource/dtcloud_kubernetes_cluster, resource/dtcloud_kubernetes_node_group:
+  Right after a request the platform can still show the previous result, so
+  deleting a cluster whose create had failed could stop with "is CREATE_FAILED".
+  A failed status from before the request is no longer taken for the new one.
+* provider: `terraform-provider-dtcloud configure` run without input (from a script or
+  CI) with a key that reaches several projects and no `-project-id` asked for a
+  project forever. It now stops and asks for `-project-id`.
+* provider: The error for a project switched during a run names every cause,
+  including a second `provider` block with another `project_id`, and how to
+  work in two projects at once.
+* resource/dtcloud_lb: A refresh no longer lists every load balancer of the
+  project to find the VIP port; the port is read once, at create or import.
+* docs: Examples no longer name storage policies that do not exist everywhere;
+  they take one from `dtcloud_storage_policies`.
+* docs: `dtcloud_lb` explains how to attach a `dtcloud_elastic_ip` from the same
+  configuration (its `port_id` set to `vip_port_id`): putting its address into
+  `floating_ip` made the elastic IP detach it again on the next apply.
+  `dtcloud_security_group_rule` warns against declaring the default egress
+  rules every group already has. `dtcloud_router_static_route` notes that its id
+  changes with the route, and that the plan cannot show the new one.
 * docs: The `dtcloud_image` page and example described the removed file upload
   and did not validate; the `dtcloud_lb_balancing_pool` example did not match the
   schema. The documented delete timeouts of `dtcloud_lb` and

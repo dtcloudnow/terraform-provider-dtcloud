@@ -14,14 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudRouterInterface attaches a private network to a router.
-//
-// The id is `<router-id>:<port-id>`. The attach endpoint does not report the
-// port it created, so it is found by comparing the router's interface list
-// before and after.
-//
-// Nothing changes in place: the API has an attach endpoint and a detach endpoint
-// and nothing in between, so every argument is ForceNew.
+// ResourceDtcloudRouterInterface attaches a private network to a router (id
+// `<router-id>:<port-id>`). The port is found by diffing the interface list.
+// There is no update endpoint, so every argument is ForceNew.
 func ResourceDtcloudRouterInterface() *schema.Resource {
 	return &schema.Resource{
 		Description: "Attaches a private network to a router, which is what gives the machines on that network a route to everywhere else.",
@@ -108,12 +103,9 @@ func routerInterfaceID(routerID, portID string) string {
 	return fmt.Sprintf("%s:%s", routerID, portID)
 }
 
-// attachInterfaceParams builds the attach request.
-//
-// The endpoint branches on the first fixed IP: an entry declaring IPv4 attaches
-// the network's first subnet and discards any address sent with it, while an
-// entry without a version creates a port carrying exactly the address asked for.
-// So the two are not the same call with a field left out.
+// attachInterfaceParams builds the attach request. An entry declaring IPv4
+// attaches the first subnet and ignores the address; an entry without a
+// version creates a port with exactly the requested address.
 func attachInterfaceParams(networkID, ipAddress string, portSecurity bool) dtgo.AttachInterfaceToRouterParams {
 	fixedIP := dtgo.FixedIP{IPVersion: 4}
 	if ipAddress != "" {
@@ -146,10 +138,8 @@ func resourceDtcloudRouterInterfaceCreate(ctx context.Context, d *schema.Resourc
 	routerID := d.Get("router_id").(string)
 	networkID := d.Get("network_id").(string)
 
-	// Held across the attach and the wait, not just the call: the new port is
-	// identified by what appeared in the router's interface list, so a second
-	// attach landing in between would be indistinguishable from this one's and
-	// both resources could adopt the same port.
+	// Held across attach and wait: the new port is identified by what appeared in
+	// the list, so a parallel attach could otherwise claim the same port.
 	conf.Lock(routerID)
 	defer conf.Unlock(routerID)
 
@@ -216,10 +206,8 @@ func resourceDtcloudRouterInterfaceDelete(ctx context.Context, d *schema.Resourc
 	routerID := d.Get("router_id").(string)
 	portID := d.Get("port_id").(string)
 
-	// Detaching rewrites the router's whole interface list, so it needs the same
-	// lock the attach takes: two detaches at once both read the list as it was
-	// before either landed, and the second write puts the first one's interface
-	// back. The wait that follows then never sees its port go.
+	// Detaching rewrites the whole interface list, so it takes the same lock;
+	// parallel detaches would otherwise restore each other's interfaces.
 	conf.Lock(routerID)
 	defer conf.Unlock(routerID)
 
@@ -250,10 +238,8 @@ func resourceDtcloudRouterInterfaceDelete(ctx context.Context, d *schema.Resourc
 }
 
 // interfaceNotFound reports the platform refusing to detach a port the router
-// does not have. That refusal names its own error type rather than taking a
-// form dterr.IsNotFound recognises, and for a detach it means the work is
-// already done: someone detached the interface outside Terraform, and a destroy
-// is working from state recorded before that.
+// does not have. For a detach that means it was already done outside
+// Terraform.
 func interfaceNotFound(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "RouterInterfaceNotFound")
 }

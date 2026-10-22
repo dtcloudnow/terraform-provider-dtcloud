@@ -141,10 +141,8 @@ func TestOfflineDtcloudRouter_createWaitsForActive(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouter_renameWaitsForTheName pins that the update wait watches
-// the name, not the status: a rename is acknowledged while the router is still
-// ACTIVE and still reporting the old one. It has a step to itself so no other
-// wait can settle the name behind it.
+// TestOfflineDtcloudRouter_renameWaitsForTheName: the update wait checks the
+// name, since the router stays ACTIVE with the old one for a while.
 func TestOfflineDtcloudRouter_renameWaitsForTheName(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -213,10 +211,8 @@ func TestOfflineDtcloudRouter_gatewayUpdateWaitsForTheValue(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouter_recreatedWhenDeletedOutsideTerraform covers the other
-// half of the 404 rule: a router that is gone drops out of state and the next
-// apply builds it again. It matters here because these endpoints answer with no
-// status code at all — see TestRouterNotFoundIsClassified.
+// TestOfflineDtcloudRouter_recreatedWhenDeletedOutsideTerraform: a router that
+// is gone drops out of state and is built again.
 func TestOfflineDtcloudRouter_recreatedWhenDeletedOutsideTerraform(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)

@@ -146,10 +146,9 @@ func TestOfflineDtcloudKubernetesCluster_lifecycle(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudKubernetesCluster_importInfersFloatingIP: a control plane
-// node with a floating IP serves the API on it, which gives away both the
-// floating IP setting and the public network. Nothing but the kubeconfig may
-// differ after the import.
+// TestOfflineDtcloudKubernetesCluster_importInfersFloatingIP: the API address
+// of a control plane node reveals the floating IP setting and the public
+// network, so only the kubeconfig may differ after import.
 func TestOfflineDtcloudKubernetesCluster_importInfersFloatingIP(t *testing.T) {
 	api := newFakeKubernetesAPI()
 	server := httptest.NewServer(api)
@@ -341,6 +340,41 @@ func TestOfflineDtcloudKubernetesCluster_deletedOutsideTerraform(t *testing.T) {
 					return nil
 				},
 				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudKubernetesCluster_failedCreateDeletesDespiteStaleStatus: a
+// delete is accepted while the platform still shows CREATE_FAILED for a moment.
+// That old status must not be read as the delete failing.
+func TestOfflineDtcloudKubernetesCluster_failedCreateDeletesDespiteStaleStatus(t *testing.T) {
+	api := newFakeKubernetesAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	config := clusterConfig(server.URL, "v1.33.10", "  worker_count = 1")
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		CheckDestroy:      clustersGone(api),
+		Steps: []resource.TestStep{
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					api.failCreates = true
+				},
+				Config:      config,
+				ExpectError: regexp.MustCompile(`is CREATE_FAILED`),
+			},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					api.staleReads = 1
+				},
+				Config:  config,
+				Destroy: true,
 			},
 		},
 	})

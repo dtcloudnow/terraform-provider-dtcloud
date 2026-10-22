@@ -39,10 +39,6 @@
   tr: |-
     Platformun bildirdiği durum. Tek kararlı durum `available`'dır.
 - en: |-
-    Name of the storage policy backing the snapshot, resolved from `volume_type_id`. Empty if the storage-policies endpoint could not be read.
-  tr: |-
-    Anlık görüntüyü destekleyen depolama politikasının adı, `volume_type_id`'den çözülür. Depolama politikaları uç noktası okunamadıysa boştur.
-- en: |-
     When the snapshot's metadata last changed. Empty until it is first renamed or re-described.
   tr: |-
     Anlık görüntünün meta verisinin son değiştiği zaman. İlk kez yeniden adlandırılana ya da açıklaması değiştirilene kadar boştur.
@@ -50,10 +46,6 @@
     ID of the volume the snapshot was taken from.
   tr: |-
     Anlık görüntünün alındığı diskin kimliği.
-- en: |-
-    ID of the volume type backing the snapshot, as the snapshots endpoint reports it. `storage_policy` is the same thing by name.
-  tr: |-
-    Anlık görüntüler uç noktasının bildirdiği haliyle, anlık görüntüyü destekleyen disk tipinin kimliği. `storage_policy` aynı şeyin adıdır.
 - en: |-
     **The same fields as the resource**, `description` included, read from the same endpoint.
   tr: |-
@@ -66,3 +58,11 @@
     **A snapshot that does not exist is an error**, not an empty result, so a configuration that depends on it fails here rather than somewhere further down.
   tr: |-
     **Var olmayan bir anlık görüntü hatadır**, boş bir sonuç değil; böylece ona bağlı bir yapılandırma çok daha ileride değil burada başarısız olur.
+- en: |-
+    Name of the snapshot's storage policy, resolved from `volume_type_id`. The `dtcloud_snapshot` resource records it once, when the snapshot is created or imported, so a later retype of the source volume does not change it. Empty if the storage-policies endpoint could not be read.
+  tr: |-
+    Snapshot'ın depolama politikasının adı, `volume_type_id`'den çözülür. `dtcloud_snapshot` kaynağı bunu snapshot oluşturulurken ya da import edilirken bir kez kaydeder; bu yüzden kaynak volume'un sonradan yeniden tiplendirilmesi onu değiştirmez. Depolama politikaları ucu okunamazsa boştur.
+- en: |-
+    ID of the snapshot's volume type. `storage_policy` is the same thing by name.
+  tr: |-
+    Snapshot'ın volume tipinin ID'si. `storage_policy` aynı şeyin adıdır.

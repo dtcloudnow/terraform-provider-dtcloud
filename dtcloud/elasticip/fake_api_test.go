@@ -10,11 +10,9 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
 )
 
-// fakeElasticIPAPI stands in for the floating IP routes. It reproduces two
-// things the API does: an update with no `port_id` disassociates rather than
-// leaving the association alone, which is why the association cannot live in a
-// second resource; and `port_details` is an object, which dt-go types as
-// *string, so the provider reads it out of the raw body.
+// fakeElasticIPAPI stands in for the floating IP routes. As on the platform, an
+// update without port_id disassociates, and port_details is an object (read
+// from the raw body, since dt-go types it as a string).
 type fakeElasticIPAPI struct {
 	mu  sync.Mutex
 	ips map[string]*fakeIP
@@ -59,7 +57,7 @@ type fakeIP struct {
 // apiCreatedAt is the timestamp these objects carry: RFC 3339, with a zone.
 const apiCreatedAt = "2026-08-12T12:34:25Z"
 
-const fakeTenantID = "82c57cfbb429442989a5695a2a9780f3"
+const fakeTenantID = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
 
 func newFakeElasticIPAPI() *fakeElasticIPAPI {
 	return &fakeElasticIPAPI{
@@ -92,7 +90,7 @@ func (f *fakeElasticIPAPI) withMultiIPPort(portID, deviceID, name, primary strin
 	return f
 }
 
-// requireFixedIP reproduces the refusal a multi-address port gives:
+// requireFixedIP reproduces the refusal a port with several addresses gives:
 //
 //	Bad floatingip request: Port <id> has multiple fixed IPv4 addresses.
 //	Must provide a specific IPv4 address when assigning a floating IP.

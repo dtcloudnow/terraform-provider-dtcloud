@@ -15,11 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudKubernetesNodeGroup manages a worker node group of a cluster,
-// beside the default one dtcloud_kubernetes_cluster owns.
-//
-// The size, or the autoscaling bounds, change in place; the flavor and the
-// labels are fixed. The id is "<cluster id>:<node group id>".
+// ResourceDtcloudKubernetesNodeGroup manages an additional worker group. Size
+// or autoscaling bounds change in place; flavor and labels are fixed. The id is
+// "<cluster id>:<node group id>".
 func ResourceDtcloudKubernetesNodeGroup() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a worker node group of a Kubernetes cluster: a set of identical worker nodes beside the cluster's default group.",

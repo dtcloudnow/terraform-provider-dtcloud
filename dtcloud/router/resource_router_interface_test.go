@@ -49,11 +49,9 @@ func checkInterfacesDetached(api *fakeRouterAPI) func(*terraform.State) error {
 	}
 }
 
-// TestOfflineDtcloudRouterInterface_destroyAfterDetachedOutside covers a destroy
-// that works from state recorded before the interface was detached outside
-// Terraform, as `terraform destroy -refresh=false` does. The platform answers
-// that detach with RouterInterfaceNotFound, which has to count as done rather
-// than fail the destroy and leave the router behind.
+// TestOfflineDtcloudRouterInterface_destroyAfterDetachedOutside: the
+// RouterInterfaceNotFound answer to a detach counts as done, so a destroy from
+// stale state does not fail.
 func TestOfflineDtcloudRouterInterface_destroyAfterDetachedOutside(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -127,10 +125,9 @@ func TestOfflineDtcloudRouterInterface_lifecycle(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouterInterface_createWaitsForThePort pins that the port id is
-// found by watching the interface list, because the attach endpoint answers with
-// the router. The fake holds a new interface out of the listing for several
-// reads, so a create that took the first answer would end up with no port id.
+// TestOfflineDtcloudRouterInterface_createWaitsForThePort: the attach answers
+// with the router, so the port id comes from watching the list. The fake hides
+// the new interface for a few reads.
 func TestOfflineDtcloudRouterInterface_createWaitsForThePort(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -163,10 +160,8 @@ func TestOfflineDtcloudRouterInterface_createWaitsForThePort(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouterInterface_requestedAddressIsSent pins that asking for an
-// address means sending it without an IP version. The endpoint branches on the
-// first fixed IP and an entry declaring IPv4 discards the address, so a request
-// built the obvious way silently gets a different one.
+// TestOfflineDtcloudRouterInterface_requestedAddressIsSent: a requested address
+// must be sent without an IP version, or the endpoint picks another one.
 func TestOfflineDtcloudRouterInterface_requestedAddressIsSent(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -234,13 +229,9 @@ func TestOfflineDtcloudRouterInterface_detachWaitsForThePortToGo(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt pins that an
-// interface a static route points through is refused by the platform. Found on a
-// live run by replacing an interface while a route pointed through it.
-//
-// The consequence is an ordering one: a router's routes have to go before its
-// interfaces, and Terraform only knows that if the configuration says so — which
-// is why the example and both documents carry a `depends_on`.
+// TestOfflineDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt: the
+// platform refuses to detach an interface a static route uses, so routes must
+// go first -- hence the depends_on in the example and docs.
 func TestOfflineDtcloudRouterInterface_cannotDetachWhileARouteNeedsIt(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
@@ -276,15 +267,9 @@ resource "dtcloud_router_static_route" "pinning" {
 	})
 }
 
-// TestOfflineDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort is named after
-// the rule it protects: two interfaces attached to one router at the same time
-// each end up holding the port that belongs to it.
-//
-// The attach endpoint answers with the router rather than the port it created,
-// so the new port is found by comparing the router's interface list before and
-// after. Terraform applies up to ten resources at once, so two attaches overlap
-// and either comparison can see the other's port. The provider serialises them
-// on the router id; without that, both resources can adopt the same one.
+// TestOfflineDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort: two
+// interfaces attached at once must each get their own port; attaches are
+// serialised on the router id.
 func TestOfflineDtcloudRouterInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)

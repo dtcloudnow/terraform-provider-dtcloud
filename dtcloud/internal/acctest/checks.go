@@ -79,12 +79,9 @@ func CheckListNotEmpty(resourceName, attr string) resource.TestCheckFunc {
 
 var nonZeroCount = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// CheckResourceDisappears deletes the object behind resourceName through the
-// resource's own Delete, as if someone had removed it outside Terraform. Delete
-// waits for the object to be gone, so the refresh that follows sees it missing.
-//
-// The step using it sets ExpectNonEmptyPlan and expects the post-refresh plan
-// to create the resource again.
+// CheckResourceDisappears deletes the object through the resource's own
+// Delete, as if it had been removed outside Terraform. The step using it sets
+// ExpectNonEmptyPlan and expects the refresh to plan the resource again.
 func CheckResourceDisappears(typeName, resourceName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[resourceName]

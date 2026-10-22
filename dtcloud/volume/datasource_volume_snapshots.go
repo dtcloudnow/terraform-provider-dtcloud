@@ -13,11 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudVolumeSnapshots lists the snapshots taken of one volume.
-//
-// Read-only: snapshots have their own resource. This is for seeing what a
-// destroy would take with it — `DELETE /volumes/{id}` is issued with
-// `cascade: true`, so a volume's snapshots go with it.
+// DataSourceDtcloudVolumeSnapshots lists a volume's snapshots, e.g. to see what
+// a destroy would remove: volumes are deleted with their snapshots.
 func DataSourceDtcloudVolumeSnapshots() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists the snapshots taken of one volume.",

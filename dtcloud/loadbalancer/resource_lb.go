@@ -14,15 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLB manages a load balancer.
-//
-// The nested create form, which builds listeners and pools in one call, is not
-// exposed: Terraform would own objects it has no ids for and cannot address
-// individually. Use the granular resources alongside this one, or
-// dtcloud_lb_balancing_pool for the one-shot shape.
-//
-// `name`, `description` and `enabled` are the only updatable arguments, and
-// `enabled` is not reported back, so an import shows one in-place update.
+// ResourceDtcloudLB manages a load balancer. The nested create form is not
+// exposed, since Terraform would own objects without ids; use the granular
+// resources or dtcloud_lb_balancing_pool. Only name, description and enabled
+// update, and enabled is not reported back.
 func ResourceDtcloudLB() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a load balancer -- the front door that accepts connections and the object every listener, pool and member hangs off.",
@@ -115,8 +110,9 @@ func ResourceDtcloudLB() *schema.Resource {
 				},
 				Description: "Public address for the load balancer, attached to its VIP. " +
 					"`NEW` allocates one on `external_network_id` and releases it when the load balancer is destroyed. " +
-					"The address of an existing, unassigned elastic IP attaches that one, which outlives the load balancer. " +
-					"Reported back as the address either way.",
+					"The address of an existing, unassigned elastic IP that Terraform does not manage attaches that one, " +
+					"which outlives the load balancer; for a `dtcloud_elastic_ip` in the same configuration, set its " +
+					"`port_id` to `vip_port_id` instead. Reported back as the address either way.",
 			},
 			"floating_ip_allocated": {
 				Type:        schema.TypeBool,
@@ -181,7 +177,9 @@ func ResourceDtcloudLB() *schema.Resource {
 			if d.Get("external_network_id").(string) == "" {
 				return fmt.Errorf("floating_ip = %q needs external_network_id: the network to allocate the address on", newFloatingIP)
 			}
-			return nil
+			// "NEW" is an instruction, not the value: planned as unknown, anything
+			// referencing floating_ip waits for the address instead of reading "NEW".
+			return d.SetNewComputed("floating_ip")
 		},
 
 		Timeouts: &schema.ResourceTimeout{
@@ -204,7 +202,7 @@ func resourceDtcloudLBCreate(ctx context.Context, d *schema.ResourceData, meta i
 		VipNetworkID:      d.Get("vip_network_id").(string),
 		VipSubnetID:       d.Get("vip_subnet_id").(string),
 		VipPortID:         d.Get("vip_port_id").(string),
-		FloatingIP:        d.Get("floating_ip").(string),
+		FloatingIP:        configuredFloatingIP(d),
 		ExternalNetworkID: d.Get("external_network_id").(string),
 	}
 
@@ -229,6 +227,11 @@ func resourceDtcloudLBCreate(ctx context.Context, d *schema.ResourceData, meta i
 	if err := waitForLBActive(ctx, client, d.Id(), d.Timeout(schema.TimeoutCreate)); err != nil {
 		return diag.Errorf("Error waiting for load balancer %q to become ACTIVE: %s", d.Id(), err)
 	}
+	if opts.FloatingIP != "" {
+		if err := waitForLBFloatingIP(ctx, client, d.Id(), floatingIPAttachTimeout); err != nil {
+			return diag.Errorf("Load balancer %q is ACTIVE, but the platform did not report its floating IP: %s", d.Id(), err)
+		}
+	}
 
 	// `enabled` is not part of create; apply it if the user asked for false.
 	if !d.Get("enabled").(bool) {
@@ -240,6 +243,19 @@ func resourceDtcloudLBCreate(ctx context.Context, d *schema.ResourceData, meta i
 	}
 
 	return resourceDtcloudLBRead(ctx, d, meta)
+}
+
+// configuredFloatingIP is floating_ip as written. "NEW" is planned as unknown
+// so that references wait for the address, which makes it read back empty.
+func configuredFloatingIP(d *schema.ResourceData) string {
+	if v := d.Get("floating_ip").(string); v != "" {
+		return v
+	}
+	raw := d.GetRawConfig().GetAttr("floating_ip")
+	if raw.IsKnown() && !raw.IsNull() {
+		return raw.AsString()
+	}
+	return ""
 }
 
 func resourceDtcloudLBRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -283,10 +299,9 @@ func resourceDtcloudLBRead(ctx context.Context, d *schema.ResourceData, meta int
 		d.Set("vip_address", details.Network.IP)
 	}
 
-	// Two fields nothing echoes back, filled in for `terraform import` only. Both
-	// are ForceNew, so leaving them empty makes the next plan propose a rebuild.
-	// The VIP anchor is guessed only when state holds none of the three: what is
-	// reported is where the VIP ended up, not which anchor was asked for.
+	// Fields nothing reports back, filled in for import only; they are ForceNew,
+	// so leaving them empty would plan a rebuild. The VIP anchor is guessed only
+	// when state holds none.
 	if d.Get("vip_network_id").(string) == "" && d.Get("vip_subnet_id").(string) == "" && d.Get("vip_port_id").(string) == "" {
 		d.Set("vip_network_id", details.Network.ID)
 	}
@@ -295,14 +310,17 @@ func resourceDtcloudLBRead(ctx context.Context, d *schema.ResourceData, meta int
 		d.Set("network_type", "Virtual")
 	}
 
-	// Only the list reports the VIP port. It is set after the anchor guess above,
-	// which has to see an import's empty state to fire.
-	portID, err := lbPortID(ctx, client, d.Id())
-	if err != nil {
-		return diag.Errorf("Error retrieving the VIP port of load balancer %q: %s", d.Id(), err)
-	}
-	if portID != "" {
-		d.Set("vip_port_id", portID)
+	// Only the list reports the VIP port, and the port never changes, so the list
+	// is read only while the port is unknown: after a create or an import. It is
+	// set after the anchor guess above, which has to see an import's empty state.
+	if d.Get("vip_port_id").(string) == "" {
+		portID, err := lbPortID(ctx, client, d.Id())
+		if err != nil {
+			return diag.Errorf("Error retrieving the VIP port of load balancer %q: %s", d.Id(), err)
+		}
+		if portID != "" {
+			d.Set("vip_port_id", portID)
+		}
 	}
 
 	return nil

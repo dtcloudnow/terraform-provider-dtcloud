@@ -11,16 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudRouters lists every router visible to the caller.
-//
-// The listing endpoint describes a router's gateway differently from the
-// details endpoint the resource reads: it reports the external network by
-// **name** and never sends its id, and it adds the CIDR of that network. Both
-// values are passed through as they arrive. Use dtcloud_router when the id is
-// what is needed.
-//
-// The endpoint takes no query parameters, so the filters below are applied by
-// the provider after the list is fetched.
+// DataSourceDtcloudRouters lists every visible router. The list endpoint reports
+// the external network by name (not id) plus its CIDR, passed through as is;
+// use dtcloud_router for the id. Filters are applied here.
 func DataSourceDtcloudRouters() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists every router visible to the caller.",

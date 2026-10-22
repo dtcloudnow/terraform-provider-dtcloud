@@ -11,10 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudSnapshots lists every snapshot visible to the caller — not
-// the same as dtcloud_volume_snapshots, which is scoped to one volume and
-// sorted newest-first. Filters are applied here. The storage policy is reported
-// both as the volume type id and as the resolved name.
+// DataSourceDtcloudSnapshots lists every visible snapshot (unlike
+// dtcloud_volume_snapshots, which is per volume). Filters are applied here; the
+// storage policy is reported as both id and name.
 func DataSourceDtcloudSnapshots() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists every snapshot visible to the caller.",

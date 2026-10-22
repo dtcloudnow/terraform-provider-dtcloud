@@ -20,10 +20,9 @@ func TestMain(m *testing.M) {
 	resource.TestMain(m)
 }
 
-// client returns the shared API client, after the same project check the
-// acceptance tests run. The framework passes the value of -sweep as region; it
-// has to name the region the client is bound to, or the sweep would report a
-// clean region it never looked at.
+// client returns the shared API client after the acceptance project check.
+// -sweep's value must be the client's region, or the sweep would report a
+// region it never looked at as clean.
 func client(region string) (*dtgo.Client, error) {
 	if want := os.Getenv("DTCLOUD_REGION_ID"); region != want {
 		return nil, fmt.Errorf("asked to sweep region %q, but DTCLOUD_REGION_ID is %q; run with -sweep=%s",

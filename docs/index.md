@@ -16,6 +16,16 @@ The provider talks to the DT Cloud API through the [`dt-go`](https://github.com/
 SDK -- the same SDK behind the [`dtctl`](https://docs.dtcloudnow.com/dtctl) command-line tool, so
 both tools see the same API and behave the same way.
 
+## Quick start
+
+1. In the DT Cloud console, create an API access key and secret key, and note your region id.
+2. Save them once with `terraform-provider-dtcloud configure`, or set the `DTCLOUD_*` environment
+   variables listed under "Authentication" below.
+3. Declare the provider in your configuration -- with `project_id` if your key reaches more than
+   one project -- and run `terraform init`, then `terraform apply`.
+
+The "Getting started" guide walks through a first machine step by step.
+
 ## What this provider manages
 
 | Resources | Data sources |
@@ -33,16 +43,18 @@ both tools see the same API and behave the same way.
 | `dtcloud_router` | `dtcloud_my_ip` |
 | `dtcloud_router_interface` | `dtcloud_elastic_ip` |
 | `dtcloud_router_static_route` | `dtcloud_elastic_ips` |
-| `dtcloud_lb` | `dtcloud_volume` |
-| `dtcloud_lb_listener` | `dtcloud_volumes` |
-| `dtcloud_lb_pool` | `dtcloud_volume_snapshots` |
-| `dtcloud_lb_member` | `dtcloud_storage_policies` |
-| `dtcloud_lb_health_monitor` | `dtcloud_snapshot` |
-| `dtcloud_lb_balancing_pool` | `dtcloud_snapshots` |
-| `dtcloud_image` | `dtcloud_router` |
-| `dtcloud_kubernetes_cluster` | `dtcloud_routers` |
-| `dtcloud_kubernetes_node_group` | `dtcloud_router_interfaces` |
-|  | `dtcloud_router_static_routes` |
+| `dtcloud_vpn` | `dtcloud_volume` |
+| `dtcloud_lb` | `dtcloud_volumes` |
+| `dtcloud_lb_listener` | `dtcloud_volume_snapshots` |
+| `dtcloud_lb_pool` | `dtcloud_storage_policies` |
+| `dtcloud_lb_member` | `dtcloud_snapshot` |
+| `dtcloud_lb_health_monitor` | `dtcloud_snapshots` |
+| `dtcloud_lb_balancing_pool` | `dtcloud_router` |
+| `dtcloud_image` | `dtcloud_routers` |
+| `dtcloud_kubernetes_cluster` | `dtcloud_router_interfaces` |
+| `dtcloud_kubernetes_node_group` | `dtcloud_router_static_routes` |
+|  | `dtcloud_vpn` |
+|  | `dtcloud_vpns` |
 |  | `dtcloud_lb` |
 |  | `dtcloud_lbs` |
 |  | `dtcloud_lb_vms` |
@@ -74,10 +86,9 @@ terraform {
   }
 }
 
-# Terraform asks for every variable that has no default and no value yet. Put the
-# values in a terraform.tfvars you do not commit, or use the DTCLOUD_* environment
-# variables instead. The endpoint defaults to production; set it for any other
-# environment.
+# Terraform prompts for variables without a value. Keep the values in an
+# uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
+# The endpoint defaults to production.
 variable "dtcloud_access_key" {
   type = string
 }
@@ -96,10 +107,9 @@ variable "dtcloud_api_url" {
   default = "https://console.dt.net.tr/api/v1"
 }
 
-# Required when the key reaches more than one project in the region; the
-# provider's error lists them. It belongs to this configuration, so it is set
-# here (or per environment in a .tfvars file), never in the machine's
-# configuration file.
+# Required when the key reaches more than one project in the region. It
+# belongs to this configuration (or a .tfvars file per project), never to the
+# machine's configuration file.
 variable "dtcloud_project_id" {
   type    = string
   default = null
@@ -149,8 +159,9 @@ supplies it; `project_id` comes only from the first two, as "Projects" below exp
 The provider binary doubles as its own setup command: `terraform-provider-dtcloud configure`
 prompts for the access key, secret key and region, verifies them against the API before saving, and
 writes the file with the right permissions. When the key reaches more than one project it asks which
-one, and prints the `project_id` line for the provider block rather than saving it. `-profile prod` writes a second account, selectable with the
-`profile` argument or `DTCLOUD_PROFILE`.
+one, and prints the `project_id` line for the provider block rather than saving it.
+`-profile <name>` saves a second account, selected with the `profile` argument or
+`DTCLOUD_PROFILE`.
 
 ## Projects
 
@@ -170,32 +181,49 @@ region does not count; there the API uses the region's first project.
   project. A `project_id` left in the file is reported, with the line to move.
 
   ```terraform
-  # app-dev/main.tf
+  # shop/main.tf
   provider "dtcloud" {
-    project_id = "46d21cf891054ff2bbafa5633fcf0b75"
+    project_id = "0123456789abcdef0123456789abcdef"
   }
 
-  # app-prod/main.tf
+  # reporting/main.tf
   provider "dtcloud" {
-    project_id = "c2d8816ff3a243ed88ae069cd70de889"
+    project_id = "fedcba9876543210fedcba9876543210"
   }
   ```
 
-  For several environments of one configuration, make it a variable and keep a `.tfvars` file per
-  environment.
+  To deploy one configuration into several projects, make `project_id` a variable and keep a
+  `.tfvars` file per project.
 * **Naming the project switches to it.** When the provider is configured it switches the user's
   selection to `project_id` if another one is selected, and says so in a warning.
 * **The switch is the user's, not the run's.** The console shows the new project too, and it stays
   selected after Terraform exits. Give Terraform an API key of its own -- one created for a separate
   sub-user -- so that nobody's console moves under them, and nothing moves Terraform's.
-* **A run stops when the selection moves.** If the project is switched while Terraform runs, from the
-  console or by another configuration using the same key, the provider stops sending requests rather
-  than send them to the other project. A change already on its way when the switch happens may have
-  been carried out in either project; the error names it, and the next run finds it if it went to the
-  configured one. Two configurations with different `project_id` and the same key therefore cannot
-  run at the same moment; one after the other is fine. To run them side by side, give each project
-  its own sub-user and key, saved as profiles with `configure -profile`, and name the profile in the
-  `provider` block too.
+* **A run stops when the selection moves.** If the project is switched while Terraform runs -- in
+  the console, or by another configuration using the same key -- the provider stops sending requests
+  rather than send them to the other project. A change already on its way when the switch happens may
+  have been carried out in either project; the error names it, and the next run finds it if it went
+  to the configured one.
+* **One key works in one project at a time.** Two configurations with different `project_id` and
+  the same key cannot run at the same moment; one after the other is fine. The same goes for two
+  `provider` blocks (aliases) with different `project_id` in one configuration: each switches the
+  key's project, and the first one to notice stops. To work in two projects at once, give each
+  project its own sub-user and key, saved as profiles with `configure -profile`, and name the profile
+  in each `provider` block:
+
+  ```terraform
+  provider "dtcloud" {
+    alias      = "shop"
+    profile    = "shop"
+    project_id = "0123456789abcdef0123456789abcdef"
+  }
+
+  provider "dtcloud" {
+    alias      = "reporting"
+    profile    = "reporting"
+    project_id = "fedcba9876543210fedcba9876543210"
+  }
+  ```
 * **Every resource records its project.** A resource created in one project is refused by a run
   configured for another, instead of being looked for there, found missing and built again. To move a
   configuration to another project, destroy it in the old one first, or `terraform state rm` what is

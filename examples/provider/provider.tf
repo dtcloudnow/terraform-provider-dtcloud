@@ -7,10 +7,9 @@ terraform {
   }
 }
 
-# Terraform asks for every variable that has no default and no value yet. Put the
-# values in a terraform.tfvars you do not commit, or use the DTCLOUD_* environment
-# variables instead. The endpoint defaults to production; set it for any other
-# environment.
+# Terraform prompts for variables without a value. Keep the values in an
+# uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
+# The endpoint defaults to production.
 variable "dtcloud_access_key" {
   type = string
 }
@@ -29,10 +28,9 @@ variable "dtcloud_api_url" {
   default = "https://console.dt.net.tr/api/v1"
 }
 
-# Required when the key reaches more than one project in the region; the
-# provider's error lists them. It belongs to this configuration, so it is set
-# here (or per environment in a .tfvars file), never in the machine's
-# configuration file.
+# Required when the key reaches more than one project in the region. It
+# belongs to this configuration (or a .tfvars file per project), never to the
+# machine's configuration file.
 variable "dtcloud_project_id" {
   type    = string
   default = null

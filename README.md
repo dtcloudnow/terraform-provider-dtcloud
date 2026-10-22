@@ -83,8 +83,8 @@ the details, including why Terraform is best given a key of its own.
 The way shown in [Getting started](#getting-started): the values go to a file in your user
 configuration directory, and every configuration on the machine works with an empty `provider`
 block, apart from the `project_id` described above.
-`configure` targets production unless given `--api-url`, and `--profile <name>` saves a second
-account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
+`--profile <name>` saves a second account, selected with the `profile` argument or
+`DTCLOUD_PROFILE`.
 
 ### Let Terraform ask, per project
 
@@ -118,8 +118,8 @@ provider "dtcloud" {
 }
 ```
 
-The endpoint has a default, so only the other three are asked for; set `dtcloud_api_url` for any
-environment other than production. To stop being asked on every run, put the values in a
+The endpoint has a default, the DT Cloud console's API, so only the other three are asked for. To
+stop being asked on every run, put the values in a
 `terraform.tfvars` next to your configuration and add that file to `.gitignore`:
 
 ```hcl

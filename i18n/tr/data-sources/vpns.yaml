@@ -1,0 +1,32 @@
+- en: |-
+    Lists every site-to-site IPsec VPN visible to the caller.
+  tr: |-
+    Çağıranın görebildiği tüm siteden siteye IPsec VPN'leri listeler.
+- en: |-
+    DOWN means the other side has not answered: not set up yet, or unreachable.
+  tr: |-
+    DOWN, karşı tarafın yanıt vermediği anlamına gelir: henüz kurulmamıştır ya da erişilemiyordur.
+- en: |-
+    Only return VPNs with this exact name. Applied by the provider.
+  tr: |-
+    Yalnızca adı birebir eşleşen VPN'leri döndürür. Sağlayıcı tarafından uygulanır.
+- en: |-
+    Only return VPNs in this status, e.g. `ACTIVE` or `DOWN`. Applied by the platform; case does not matter.
+  tr: |-
+    Yalnızca bu durumdaki VPN'leri döndürür; örneğin `ACTIVE` veya `DOWN`. Platform tarafından uygulanır; büyük/küçük harf fark etmez.
+- en: |-
+    The VPNs that matched, in the order the platform returned them.
+  tr: |-
+    Eşleşen VPN'ler, platformun döndürdüğü sırayla.
+- en: |-
+    **`status` is matched by the platform, in any case; `name` is matched exactly, by the provider.**
+  tr: |-
+    **`status` platform tarafından büyük/küçük harf gözetmeden, `name` ise sağlayıcı tarafından birebir eşleştirilir.**
+- en: |-
+    **`DOWN` means the other side has not answered** -- it is not set up yet, or cannot be reached. It is not an error state.
+  tr: |-
+    **`DOWN`, karşı tarafın yanıt vermediği anlamına gelir** — henüz kurulmamıştır ya da erişilemiyordur. Bir hata durumu değildir.
+- en: |-
+    **Policies and endpoint groups are reported by id and name only.** Look a VPN up with `dtcloud_vpn` for its algorithms, subnets and public address.
+  tr: |-
+    **Politikalar ve uç nokta grupları yalnızca kimlik ve adla bildirilir.** Algoritmaları, alt ağları ve public adresi için VPN'i `dtcloud_vpn` ile arayın.

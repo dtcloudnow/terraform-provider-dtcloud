@@ -103,10 +103,9 @@ resource "dtcloud_vm_network_interface" "extra" {
 	})
 }
 
-// TestOfflineDtcloudVMNetworkInterface_matchesTheVMBlock pins the alignment between
-// this resource and dtcloud_vm's `network` block: the same configuration has to
-// be accepted by both. `fixed_ip` is Optional on both, and omitting it must
-// still produce an address.
+// TestOfflineDtcloudVMNetworkInterface_matchesTheVMBlock: the same settings
+// must work here and in dtcloud_vm's `network` block, and an omitted fixed_ip
+// must still produce an address.
 func TestOfflineDtcloudVMNetworkInterface_matchesTheVMBlock(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)
@@ -157,15 +156,9 @@ resource "dtcloud_vm_network_interface" "extra" {
 	})
 }
 
-// TestOfflineDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort is named
-// after the rule it protects: two interfaces attached to one machine at the same
-// time each end up holding the port that belongs to it.
-//
-// The attach endpoint does not report the port it created, so the new one is
-// found by comparing the machine's interface list before and after. Terraform
-// applies up to ten resources at once, so two attaches overlap and either
-// comparison can see the other's port. The provider serialises them on the VM
-// id; without that, both resources can adopt the same one.
+// TestOfflineDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort: two
+// interfaces attached at once must each get their own port. The new port is
+// found by diffing the interface list, so attaches are serialised on the VM id.
 func TestOfflineDtcloudVMNetworkInterface_concurrentAttachesGetTheirOwnPort(t *testing.T) {
 	api := newFakeVMAPI()
 	server := httptest.NewServer(api)

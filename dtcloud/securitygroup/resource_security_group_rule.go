@@ -15,11 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudSecurityGroupRule manages one rule inside a security group.
-//
-// The whole resource is ForceNew: there is create and delete and nothing else.
-// The id is `<security-group-id>:<rule-id>` — it has to carry the group, since
-// Read finds the rule by listing that group's rules. See the package comment.
+// ResourceDtcloudSecurityGroupRule manages one rule (id
+// `<security-group-id>:<rule-id>`, since Read lists the group's rules). There
+// is no update, so the whole resource is ForceNew.
 func ResourceDtcloudSecurityGroupRule() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages one rule inside a security group.",

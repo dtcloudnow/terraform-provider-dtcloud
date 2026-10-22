@@ -154,10 +154,9 @@ func TestOfflineDtcloudImage_lifecycle(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudImage_updateWaitsForEachValue covers the four fields update
-// accepts, one step each — a single step changing all four would let a wait
-// that checked only one of them pass. The waits cannot be on the status: an
-// image stays `active` throughout while the old value is still reported.
+// TestOfflineDtcloudImage_updateWaitsForEachValue changes the four updatable
+// fields one step each, since the image stays `active` and the wait must check
+// the value itself.
 func TestOfflineDtcloudImage_updateWaitsForEachValue(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
@@ -192,10 +191,8 @@ func TestOfflineDtcloudImage_updateWaitsForEachValue(t *testing.T) {
 					func(*terraform.State) error {
 						api.mu.Lock()
 						defer api.mu.Unlock()
-						// The first two come from CREATE, not from an update: the
-						// capture cannot take os_distro or min_disk, so the provider
-						// patches whatever the configuration asked for right after it.
-						// The remaining four are one request per changed field.
+						// The first two come from create (the capture cannot take os_distro or
+						// min_disk, so they are patched right after); the rest are one per change.
 						want := []string{
 							"/os_distro", "/min_disk",
 							"/name", "/min_disk", "/visibility", "/os_distro",
@@ -261,10 +258,8 @@ func TestOfflineDtcloudImage_diskFormatForcesNew(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone is the rule that destroy
-// does not return while the platform is still reclaiming the image. Nothing but
-// the image disappearing says the delete finished, so the assertion is on
-// whether the provider ever received a 404.
+// TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone: destroy must not
+// return before the image is gone, which only a 404 confirms.
 func TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
@@ -298,10 +293,8 @@ func TestOfflineDtcloudImage_destroyWaitsForTheImageToBeGone(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudImage_deletedOutsideTerraformIsDroppedFromState is the rule that
-// a missing image is dropped from state rather than failing the run. These
-// routes carry no numeric status by the time the SDK sees them, so the
-// classification rests on matching the message text.
+// TestOfflineDtcloudImage_deletedOutsideTerraformIsDroppedFromState: a missing
+// image is dropped from state, recognised by the message text.
 func TestOfflineDtcloudImage_deletedOutsideTerraformIsDroppedFromState(t *testing.T) {
 	api := newFakeImageAPI()
 	server := httptest.NewServer(api)
@@ -448,6 +441,41 @@ resource "dtcloud_image" "test" {
 			{
 				Config:   image(""),
 				PlanOnly: true,
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudImage_formatCheckedOnReplace: moving an image from a
+// snapshot to a volume source without disk_format would destroy the old image
+// before the new capture is refused. The SDK plans a replacement as a create,
+// so the create-time check refuses the plan; this pins that.
+func TestOfflineDtcloudImage_formatCheckedOnReplace(t *testing.T) {
+	api := newFakeImageAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+	volume := sourceVolume(api)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_image" "test" {
+  name               = "tf-acc-replace"
+  source_snapshot_id = %q
+}
+`, fakeSnapshotID),
+			},
+			{
+				Config: acctest.ProviderConfig(server.URL) + fmt.Sprintf(`
+resource "dtcloud_image" "test" {
+  name             = "tf-acc-replace"
+  source_volume_id = %q
+}
+`, volume),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`disk_format is required with source_volume_id`),
 			},
 		},
 	})

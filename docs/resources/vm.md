@@ -48,7 +48,7 @@ resource "dtcloud_vm" "web" {
     device_type           = "disk"
     destination_type      = "volume"
     uuid                  = var.image_id
-    volume_type           = "standard"
+    volume_type           = data.dtcloud_storage_policies.available.policies[0].name
     delete_on_termination = true
   }
 }

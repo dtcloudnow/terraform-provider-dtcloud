@@ -131,11 +131,9 @@ func TestValuesAreTrimmed(t *testing.T) {
 	}
 }
 
-// TestProjectIDInTheFileIsNotRead: the project belongs to the Terraform
-// configuration, not to the machine. A project_id left in the file must not
-// stand in for the provider block's -- a second configuration that forgets its
-// own would otherwise work, silently, in the first one's project. It is
-// reported instead, with where it belongs.
+// TestProjectIDInTheFileIsNotRead: project_id belongs to the configuration,
+// not the machine. One left in the file must not be used -- a configuration
+// that forgot its own would silently work in another project -- but reported.
 func TestProjectIDInTheFileIsNotRead(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -84,9 +84,9 @@ provider "dtcloud" {
 }
 ```
 
-The endpoint has a default, so only the other three are asked for; set `dtcloud_api_url` for any
-environment other than production. Put the values in `terraform.tfvars` once you tire of typing
-them, and add that file to your `.gitignore`.
+The endpoint has a default, the DT Cloud console's API, so only the other three are asked for. Put
+the values in `terraform.tfvars` once you tire of typing them, and add that file to your
+`.gitignore`.
 
 ### Or environment variables, which is what CI should use
 
@@ -107,7 +107,7 @@ their ids, and `configure` asks and prints the line too. Put it in the provider 
 
 ```hcl
 provider "dtcloud" {
-  project_id = "c2d8816ff3a243ed88ae069cd70de889"
+  project_id = "fedcba9876543210fedcba9876543210"
 }
 ```
 

@@ -10,6 +10,6 @@ resource "dtcloud_volume" "data" {
 resource "dtcloud_volume" "boot" {
   name           = "web-01-boot"
   size           = 40
-  storage_policy = "standard"
+  storage_policy = data.dtcloud_storage_policies.available.policies[0].name
   image_id       = var.image_id
 }

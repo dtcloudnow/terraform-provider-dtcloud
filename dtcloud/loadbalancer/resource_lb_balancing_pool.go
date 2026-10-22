@@ -13,17 +13,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBBalancingPool builds a listener, its pool, a health monitor
-// and the members in a single call.
-//
-// There is no update endpoint for the chain as a unit, but each part it built
-// has its own, and Update goes through those the way the console does. What
-// Octavia cannot change — the protocols, the ports, the probe type — and the
-// TLS material stay ForceNew. `member` blocks do not survive `terraform import`:
-// nothing reports a member's port.
-//
-// Prefer the granular resources unless the atomic shape is what you want, and do
-// not mix the two styles on the same load balancer.
+// ResourceDtcloudLBBalancingPool builds a listener, pool, health monitor and
+// members in one call. Update goes through each part's own endpoint, like the
+// console; protocols, ports, probe type and TLS material stay ForceNew. Members
+// do not survive import, since no read reports their port.
 func ResourceDtcloudLBBalancingPool() *schema.Resource {
 	return &schema.Resource{
 		Description: "Builds a listener, its pool, a health monitor and the members in a single call, and changes them in place afterwards.",
@@ -156,10 +149,8 @@ func ResourceDtcloudLBBalancingPool() *schema.Resource {
 				Elem:        &schema.Schema{Type: schema.TypeString},
 				Description: "CIDRs permitted to reach the listener.",
 			},
-			// Seconds here, milliseconds on dtcloud_lb_listener: this endpoint converts
-			// and the listener endpoint does not. Computed as well as Optional because
-			// the platform fills these in when they are left out and reports what it
-			// filled in — Optional alone would propose a rebuild on every plan.
+			// Seconds here, milliseconds on dtcloud_lb_listener. Computed too, because the
+			// platform fills in and reports defaults; Optional alone would plan rebuilds.
 			"timeout_client_data":    {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Client inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
 			"timeout_member_connect": {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Member connect timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
 			"timeout_member_data":    {Type: schema.TypeInt, Optional: true, Computed: true, Description: "Member inactivity timeout in SECONDS (note: dtcloud_lb_listener takes milliseconds)."},
@@ -532,10 +523,9 @@ func bpMembers(raw []interface{}) map[bpMember]bool {
 	return out
 }
 
-// updateBPMembers removes the members that left the configuration and adds the
-// new ones. The member list reports an address but no port, so a member to be
-// removed is found by its address; two on one address cannot be told apart, and
-// that is refused rather than guessed.
+// updateBPMembers removes members that left the configuration and adds new
+// ones. Members are found by address (no port is reported); two on one address
+// cannot be told apart, so that is refused.
 func updateBPMembers(ctx context.Context, client *dtgo.Client, lbID, poolID string, oldRaw, newRaw []interface{}, timeout time.Duration) error {
 	before, after := bpMembers(oldRaw), bpMembers(newRaw)
 

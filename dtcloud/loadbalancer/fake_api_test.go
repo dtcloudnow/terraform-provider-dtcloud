@@ -24,10 +24,11 @@ type fakeLB struct {
 	errored bool
 	// settlePolls delays the move to ACTIVE, so the waiters are exercised.
 	settlePolls int
-	// dirty is set by every change and cleared by a details read. It stands in for
-	// the per-load-balancer lock: one change at a time, anything else refused. A
-	// fake cannot reproduce a race, but it can enforce the discipline that avoids
-	// one — every change must be preceded by a read showing the LB settled.
+	// fipHidden is how many settled detail reads still omit the floating IP: the
+	// platform attaches it a little after the load balancer turns ACTIVE.
+	fipHidden int
+	// dirty is set by every change and cleared by a details read: each change must
+	// follow a read showing the load balancer settled, as the platform requires.
 	dirty bool
 
 	listeners []*fakeListener
@@ -134,6 +135,8 @@ type fakeLBAPI struct {
 	buildPolls int
 
 	creates int
+	// lbLists counts the requests for the whole load balancer list.
+	lbLists int
 	updates int
 }
 
@@ -349,6 +352,7 @@ func (f *fakeLBAPI) createLB(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fip.LBID = id
+		f.lbs[id].fipHidden = 4
 	}
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"loadbalancer": map[string]any{"id": id}})
 }
@@ -402,9 +406,14 @@ func (f *fakeLBAPI) lbBody(lb *fakeLB) map[string]any {
 		lb.settlePolls--
 		status = "Creating"
 	}
+	fip := f.fipOf(lb.ID)
+	if fip != "" && lb.settlePolls == 0 && lb.fipHidden > 0 {
+		lb.fipHidden--
+		fip = ""
+	}
 	return map[string]any{
 		"id": lb.ID, "name": lb.Name, "description": lb.Description,
-		"status": status, "floatingIp": f.fipOf(lb.ID), "flavorName": "lb-small",
+		"status": status, "floatingIp": fip, "flavorName": "lb-small",
 		"highAvailability": "enabled", "balancingPools": len(lb.bps),
 		"membersState": []string{}, "membersTotal": 0,
 		"createdOn": acctest.FakeCreatedAt,
@@ -422,6 +431,7 @@ func (f *fakeLBAPI) lbDetails(w http.ResponseWriter, id string) {
 }
 
 func (f *fakeLBAPI) listLBs(w http.ResponseWriter) {
+	f.lbLists++
 	out := []map[string]any{}
 	for _, lb := range f.lbs {
 		if lb.deleted {

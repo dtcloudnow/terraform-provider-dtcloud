@@ -16,10 +16,8 @@ func init() {
 	})
 }
 
-// A cluster builds its own machines, volumes and load balancers, under names the
-// platform picks, and deleting the cluster takes all of them and its node
-// groups with it. So it goes before everything else: its ports sit on a test
-// network, and its load balancer on a test router's network.
+// Deleting a cluster removes its machines, volumes, load balancers and node
+// groups, so clusters go first: they sit on test networks and routers.
 func sweepKubernetesClusters(region string) error {
 	ctx := context.Background()
 	c, err := client(region)

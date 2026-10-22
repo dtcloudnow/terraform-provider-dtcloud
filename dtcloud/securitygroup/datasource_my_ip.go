@@ -11,11 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudMyIP reports the address the API sees the caller coming from
-// — their address on whatever network they reached it over, not their public one.
-//
-// The value changes with the caller's network and a rule is entirely ForceNew,
-// so whichever machine ran the last apply decides who has access.
+// DataSourceDtcloudMyIP reports the address the API sees the caller from, not
+// necessarily their public one. Rules using it are ForceNew, so whoever ran the
+// last apply decides who has access.
 func DataSourceDtcloudMyIP() *schema.Resource {
 	return &schema.Resource{
 		Description: "Reports the address the API sees the caller coming from.",

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 	"strings"
 	"time"
 
@@ -260,13 +262,10 @@ func flattenVolumeAttachments(volumes dtgo.GetVmVolumeAttachments) []interface{}
 	return out
 }
 
-// matchVolumesToBlockDevices returns, per block_device, an index into volumes or
-// -1. The platform reports no ordering that can be relied on: an image boot
-// lists the boot disk first, but an ISO install lists its disks before its
-// cdrom, whichever of them boots. So a device claims the one unused volume with
-// its recorded size and policy, and only when that fails is the boot device
-// given the first volume -- which is what tells a boot disk grown outside
-// Terraform from one that is not there.
+// matchVolumesToBlockDevices returns, per block_device, an index into volumes
+// or -1. The platform's order is unreliable (an ISO install lists disks before
+// the cdrom), so each device claims the one unused volume with its recorded
+// size and policy; only the boot device falls back to the first volume.
 func matchVolumesToBlockDevices(devices []interface{}, volumes dtgo.GetVmVolumeAttachments) []int {
 	used := make([]bool, len(volumes))
 	matched := make([]int, len(devices))
@@ -479,11 +478,8 @@ func waitForVMStatus(ctx context.Context, client *dtgo.Client, vmID string, targ
 	return details, nil
 }
 
-// waitForVMGone blocks until the VM stops resolving, so destroy does not return
-// while the instance is still being torn down.
-// waitForVMDeletable blocks while the VM is in the middle of something, so a
-// delete never lands mid-transition. A settled state is deletable, ERROR
-// included: the platform leaves a VM there for good.
+// waitForVMDeletable blocks while the VM is mid-transition, so a delete never
+// lands in the middle of one. Settled states are deletable, ERROR included.
 func waitForVMDeletable(ctx context.Context, client *dtgo.Client, vmID string, timeout time.Duration) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"busy"},
@@ -519,6 +515,8 @@ var transitional = map[string]bool{
 	"REVERT_RESIZE": true, "MIGRATING": true, "PASSWORD": true,
 }
 
+// waitForVMGone blocks until the VM no longer resolves, so destroy does not
+// return while it is still being torn down.
 func waitForVMGone(ctx context.Context, client *dtgo.Client, vmID string, timeout time.Duration) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"present"},
@@ -604,10 +602,9 @@ func runPowerAction(ctx context.Context, client *dtgo.Client, vmID, action strin
 	return nil
 }
 
-// resizeVM changes a VM's flavor. A running instance is stopped first and the
-// caller restores the configured power state; with hot plug it takes the change
-// while ACTIVE. The completion check is the flavor, not the status — the VM is
-// already SHUTOFF, so a status wait would return before anything happened.
+// resizeVM changes the flavor. Without hot plug a running VM is stopped first
+// and the caller restores its power state. Completion is checked on the
+// flavor, since the status is already SHUTOFF.
 func resizeVM(ctx context.Context, client *dtgo.Client, vmID, flavorID string, graceful, hotPlug bool, timeout time.Duration) error {
 	if !hotPlug {
 		if err := setPowerState(ctx, client, vmID, stateStopped, graceful, timeout); err != nil {
@@ -690,9 +687,8 @@ func resolveFlavorID(ctx context.Context, client *dtgo.Client, flavorName string
 }
 
 // matchPortsToNetworkBlocks returns, per `network` block, an index into
-// interfaces, or -1 when no port matches. Matching is by network id, not
-// position: ports come back in no particular order, and a positional read would
-// rewrite the list every refresh, which reads as "replace the VM".
+// interfaces or -1. Ports come back in no particular order, so matching is by
+// network id; by position every refresh would plan a replacement.
 func matchPortsToNetworkBlocks(blocks []interface{}, interfaces dtgo.GetVmNetworkInterfaces) []int {
 	used := make([]bool, len(interfaces))
 	matched := make([]int, len(blocks))
@@ -762,6 +758,90 @@ func securityGroupIDsOf(interfaces dtgo.GetVmNetworkInterfaces, i int) []interfa
 	return ids
 }
 
+// keepOrder returns current when reported holds the same ids in another order,
+// and reported otherwise. The platform lists security groups in its own order,
+// which means nothing; writing it back would show a change on every plan. With
+// nothing to keep (an import) the ids are sorted, so the result is stable.
+func keepOrder(current interface{}, reported []interface{}) []interface{} {
+	have, _ := current.([]interface{})
+	if len(have) == 0 {
+		sorted := append([]interface{}(nil), reported...)
+		sort.Slice(sorted, func(i, j int) bool { return fmt.Sprint(sorted[i]) < fmt.Sprint(sorted[j]) })
+		return sorted
+	}
+	if len(have) != len(reported) {
+		return reported
+	}
+	count := make(map[string]int, len(reported))
+	for _, v := range reported {
+		count[fmt.Sprint(v)]++
+	}
+	for _, v := range have {
+		k := fmt.Sprint(v)
+		if count[k] == 0 {
+			return reported
+		}
+		count[k]--
+	}
+	return have
+}
+
+// sameMembers suppresses a security_groups diff that only reorders the list:
+// the order means nothing to the platform. An import, which cannot know the
+// configured order, then plans clean as well.
+func sameMembers(k, _, _ string, d *schema.ResourceData) bool {
+	list := k[:strings.LastIndex(k, ".")]
+	before, after := d.GetChange(list)
+	b, _ := before.([]interface{})
+	a, _ := after.([]interface{})
+	return len(a) > 0 && len(b) == len(a) && sameSet(b, a)
+}
+
+// networkChanged reports whether two sets of network blocks differ in more than
+// the order of their security groups.
+func networkChanged(before, after interface{}) bool {
+	return !reflect.DeepEqual(groupsSorted(before), groupsSorted(after))
+}
+
+func groupsSorted(raw interface{}) []interface{} {
+	blocks, _ := raw.([]interface{})
+	out := make([]interface{}, 0, len(blocks))
+	for _, b := range blocks {
+		block, ok := b.(map[string]interface{})
+		if !ok {
+			out = append(out, b)
+			continue
+		}
+		copied := make(map[string]interface{}, len(block))
+		for k, v := range block {
+			copied[k] = v
+		}
+		copied["security_groups"] = keepOrder(nil, interfaceList(block["security_groups"]))
+		out = append(out, copied)
+	}
+	return out
+}
+
+func interfaceList(v interface{}) []interface{} {
+	list, _ := v.([]interface{})
+	return list
+}
+
+func sameSet(a, b []interface{}) bool {
+	count := make(map[string]int, len(a))
+	for _, v := range a {
+		count[fmt.Sprint(v)]++
+	}
+	for _, v := range b {
+		k := fmt.Sprint(v)
+		if count[k] == 0 {
+			return false
+		}
+		count[k]--
+	}
+	return true
+}
+
 func refreshNetworkBlocks(d *schema.ResourceData, interfaces dtgo.GetVmNetworkInterfaces) {
 	// Shared with the data source, which has no `network` at all, so the field can
 	// be absent rather than merely empty.
@@ -775,7 +855,7 @@ func refreshNetworkBlocks(d *schema.ResourceData, interfaces dtgo.GetVmNetworkIn
 		for i := range interfaces {
 			blocks = append(blocks, map[string]interface{}{
 				"uuid":                  interfaces[i].ID,
-				"security_groups":       securityGroupIDsOf(interfaces, i),
+				"security_groups":       keepOrder(nil, securityGroupIDsOf(interfaces, i)),
 				"port_security_enabled": interfaces[i].SpoofingProtection,
 				"fixed_ip":              fixedIPBlocksOf(portAddresses(interfaces, i)),
 			})
@@ -798,7 +878,7 @@ func refreshNetworkBlocks(d *schema.ResourceData, interfaces dtgo.GetVmNetworkIn
 		}
 		if j := matched[i]; j >= 0 {
 			updated["uuid"] = interfaces[j].ID
-			updated["security_groups"] = securityGroupIDsOf(interfaces, j)
+			updated["security_groups"] = keepOrder(block["security_groups"], securityGroupIDsOf(interfaces, j))
 			updated["port_security_enabled"] = interfaces[j].SpoofingProtection
 			updated["fixed_ip"] = fixedIPBlocksOf(portAddresses(interfaces, j))
 		}

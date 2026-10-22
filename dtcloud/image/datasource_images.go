@@ -11,10 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudImages lists every image visible to the caller. Filters are
-// applied here, since the API's visibility parameter only separates public from
-// the rest. The list endpoint guesses `os_type` where the platform left it
-// empty, so dtcloud_image can report an empty one for the same image.
+// DataSourceDtcloudImages lists every visible image, with filters applied here.
+// The list endpoint guesses os_type where it is empty, so dtcloud_image may
+// report an empty one for the same image.
 func DataSourceDtcloudImages() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists every image visible to the caller.",

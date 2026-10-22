@@ -10,17 +10,10 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
 )
 
-// TestRouterNotFoundIsClassified pins that a missing router is recognised as
-// missing rather than as a failed request.
-//
-// It matters more here than elsewhere: these endpoints hand the network layer's
-// own error straight back and it carries no numeric code anywhere, so the
-// classification rests entirely on the message text. Getting it wrong is not a
-// failed apply but a silent one — a router deleted outside Terraform would block
-// every plan.
-//
-// The bodies are copied from the live API, and the test drives the real SDK
-// against them so it covers the whole path a 404 takes.
+// TestRouterNotFoundIsClassified: a missing router must be recognised as
+// missing. These endpoints carry no numeric code, so the text decides; getting
+// it wrong would block every plan after an outside delete. The bodies are
+// copied from the API and run through the real SDK.
 func TestRouterNotFoundIsClassified(t *testing.T) {
 	const id = "00000000-0000-0000-0000-000000000000"
 

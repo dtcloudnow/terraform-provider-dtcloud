@@ -30,7 +30,7 @@ resource "dtcloud_snapshot" "nightly" {
 resource "dtcloud_volume" "restored" {
   name               = "app-data-restored"
   size               = 100
-  storage_policy     = "standard"
+  storage_policy     = dtcloud_snapshot.nightly.storage_policy
   source_snapshot_id = dtcloud_snapshot.nightly.id
 }
 ```
@@ -56,9 +56,9 @@ resource "dtcloud_volume" "restored" {
 - `project_id` (String) ID of the project the snapshot belongs to.
 - `size` (Number) Size in GB, inherited from the source volume. A snapshot cannot be resized; it is as large as the volume was when it was taken.
 - `status` (String) Status reported by the platform. `available` is the only resting state.
-- `storage_policy` (String) Name of the storage policy backing the snapshot, resolved from `volume_type_id`. Empty if the storage-policies endpoint could not be read.
+- `storage_policy` (String) Name of the snapshot's storage policy, resolved from `volume_type_id`. The `dtcloud_snapshot` resource records it once, when the snapshot is created or imported, so a later retype of the source volume does not change it. Empty if the storage-policies endpoint could not be read.
 - `updated_at` (String) When the snapshot's metadata last changed. Empty until it is first renamed or re-described.
-- `volume_type_id` (String) ID of the volume type backing the snapshot, as the snapshots endpoint reports it. `storage_policy` is the same thing by name.
+- `volume_type_id` (String) ID of the snapshot's volume type. `storage_policy` is the same thing by name.
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`
