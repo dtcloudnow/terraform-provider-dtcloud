@@ -27,14 +27,15 @@ var trUI = map[string]string{
 	"Data Sources":       "Veri Kaynakları",
 
 	// Registry subcategories, used as headings on the section intro pages.
-	"Compute":    "Bilişim",
-	"Networking": "Ağ",
-	"Storage":    "Depolama",
-	"Images":     "İmajlar",
-	"Kubernetes": "Kubernetes",
-	"Access":     "Erişim",
-	"Account":    "Hesap",
-	"Other":      "Diğer",
+	"Compute":        "Bilişim",
+	"Networking":     "Ağ",
+	"Storage":        "Depolama",
+	"Object Storage": "Nesne Depolama",
+	"Images":         "İmajlar",
+	"Kubernetes":     "Kubernetes",
+	"Access":         "Erişim",
+	"Account":        "Hesap",
+	"Other":          "Diğer",
 }
 
 // trLine holds the whole-line strings tfplugindocs generates.

@@ -56,6 +56,21 @@ func PreCheck(t *testing.T) {
 	}
 }
 
+// envS3 is what the object storage tests need on top of the connection.
+var envS3 = []string{"DTCLOUD_S3_ENDPOINT", "DTCLOUD_S3_ACCESS_KEY", "DTCLOUD_S3_SECRET_KEY"}
+
+// PreCheckS3 is PreCheck for the object storage tests. S3 is optional, so
+// without its settings they are skipped rather than failed.
+func PreCheckS3(t *testing.T) {
+	t.Helper()
+	for _, name := range envS3 {
+		if strings.TrimSpace(os.Getenv(name)) == "" {
+			t.Skipf("object storage tests need %s set", strings.Join(envS3, ", "))
+		}
+	}
+	PreCheck(t)
+}
+
 // Meta returns a client configured like the provider, shared by the checks and
 // the sweepers and built once per test binary. It is pinned to
 // DTCLOUD_TEST_PROJECT_ID, as is every provider the tests start (through
@@ -97,6 +112,12 @@ func configure() (*config.CombinedConfig, error) {
 		APIEndpoint: os.Getenv("DTCLOUD_API_URL"),
 		RegionID:    os.Getenv("DTCLOUD_REGION_ID"),
 		ProjectID:   want,
+		S3: config.S3Settings{
+			Endpoint:  os.Getenv("DTCLOUD_S3_ENDPOINT"),
+			AccessKey: os.Getenv("DTCLOUD_S3_ACCESS_KEY"),
+			SecretKey: os.Getenv("DTCLOUD_S3_SECRET_KEY"),
+			Region:    os.Getenv("DTCLOUD_S3_REGION"),
+		},
 	}
 	meta, _, err := conf.Client()
 	if err != nil {

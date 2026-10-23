@@ -21,10 +21,20 @@ import (
 const projectIDDescription = "ID of the project the resource belongs to, recorded when it is created or imported. " +
 	"A run configured for another project refuses to touch it, rather than find it missing and build it again."
 
+// projectless are the resources the rule does not apply to: object storage
+// belongs to the S3 service and is reached with S3 keys, not through a project.
+var projectless = map[string]bool{
+	"dtcloud_s3_bucket":        true,
+	"dtcloud_s3_bucket_policy": true,
+	"dtcloud_s3_access_key":    true,
+}
+
 // scopeToProject applies the rule above to every resource of the provider.
 func scopeToProject(p *schema.Provider) {
 	for name, r := range p.ResourcesMap {
-		scopeResource(name, r)
+		if !projectless[name] {
+			scopeResource(name, r)
+		}
 	}
 }
 

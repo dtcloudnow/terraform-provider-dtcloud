@@ -40,6 +40,15 @@ FEATURES:
   peer gateway, with its IKE and IPsec policies.
 * **New Data Source:** `dtcloud_vpn`
 * **New Data Source:** `dtcloud_vpns`
+* **New Resource:** `dtcloud_s3_bucket` -- an object storage bucket with its
+  versioning, lifecycle rules and CORS rules.
+* **New Resource:** `dtcloud_s3_bucket_policy`
+* **New Resource:** `dtcloud_s3_access_key` -- an access key on an S3 service,
+  for an application to use.
+* provider: New optional `s3` block (`DTCLOUD_S3_ENDPOINT`,
+  `DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`) for
+  the object storage resources, which talk S3 to the service's own endpoint.
+  Configurations without them need none of it.
 * provider: New `project_id` argument (`DTCLOUD_PROJECT_ID`). The project is
   settled when the provider starts, and if it is switched elsewhere while
   Terraform runs -- in the console, say -- the run stops instead of sending its

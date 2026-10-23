@@ -273,6 +273,63 @@ cannot read stays empty in state, and when such an argument forces a new resourc
 proposes to rebuild the machine. Each resource page lists those arguments and how to keep the
 imported resource.
 
+## Storing files: your first bucket (optional)
+
+Buckets live on the S3 object storage service, which has its own address and keys. Skip this
+section if you do not use it: nothing above needs it.
+
+1. In the console, open **My Products**, select your S3 product, and go to its
+   **Authentication Info** tab. Choose **Generate Access Key** and note the access key and the secret
+   key -- it is shown only once. The endpoint is under **API Information** on the same tab.
+2. Give Terraform the keys through the environment, and the endpoint in the provider block:
+
+   ```sh
+   export DTCLOUD_S3_ACCESS_KEY="..."
+   export DTCLOUD_S3_SECRET_KEY="..."
+   ```
+
+   ```hcl
+   provider "dtcloud" {
+     s3 {
+       endpoint = "https://<endpoint address>"
+     }
+   }
+   ```
+
+3. Describe a bucket and apply. Bucket names are shared by every account on the service, so give
+   yours a name of your own, such as your organisation's:
+
+   ```hcl
+   resource "dtcloud_s3_bucket" "logs" {
+     name = "acme-logs"
+
+     versioning {
+       enabled = true
+     }
+
+     lifecycle_rule {
+       id              = "expire-old-logs"
+       expiration_days = 30
+     }
+   }
+   ```
+
+   ```sh
+   terraform apply
+   ```
+
+The key you generated is Terraform's own. A product allows two keys, so one is left for an
+application, which `dtcloud_s3_access_key` creates and revokes with the rest of the configuration:
+
+```hcl
+resource "dtcloud_s3_access_key" "app" {
+  service_id = 5450 # the S3 product's Product ID under My Products
+}
+```
+
+Its `access_key`, `secret_key` and `endpoint` are what the application needs. The secret is kept in
+the state file, so keep that file private.
+
 ## Where to go next
 
 * Every resource and data source has its own page with arguments, attributes, timeouts and

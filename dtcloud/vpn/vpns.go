@@ -1,20 +1,14 @@
-// Package vpn implements the dtcloud_vpn resource and its data sources: a
-// site-to-site IPsec VPN from a router to a peer gateway.
+// Package vpn implements dtcloud_vpn and its data sources: a site-to-site IPsec
+// VPN from a router to a peer gateway.
 //
-// The platform's VPN endpoint is an aggregate, and three facts about it shape
-// the package. Creating a VPN creates its IKE policy, IPsec policy and the two
-// endpoint groups inside the same request, plus a VPN service on the router if
-// the router has none. Deleting a VPN deletes all of those again, each one as
-// soon as no other VPN uses it. And updating a VPN's endpoints deletes every
-// endpoint group in the project that no VPN uses. So those parts cannot be
-// resources of their own -- the platform deletes them out from under
-// Terraform -- and they are blocks and arguments of the one resource instead.
+// The platform treats a VPN as an aggregate. Creating one also creates its two
+// policies, its two endpoint groups and, if the router has none, a VPN service;
+// deleting it removes each of those no other VPN uses; and an endpoint update
+// deletes every unused endpoint group in the project. Those parts would vanish
+// under Terraform as resources of their own, so they are blocks of this one.
 //
-// The same behaviours race when two VPNs are written at once. A create builds
-// its endpoint groups before its connection, and an update landing in between
-// deletes them as unused; a create reuses the router's VPN service, and a delete
-// landing in between removes it as unused. Either way the create fails. Every
-// write therefore holds one lock for the length of its request.
+// Two writes at once race on the same clean-up (a create's new endpoint groups
+// or reused VPN service removed as unused), so every write holds one lock.
 package vpn
 
 import (
@@ -37,9 +31,8 @@ import (
 // endpoint-group cleanup an update runs reaches every VPN in it.
 const writeLock = "dtcloud_vpn"
 
-// The VPN routes carry a VPN id in the path of the policy and endpoint-group
-// routes as well, and ignore it there. This stands in for it where there is
-// no VPN to name.
+// The policy and endpoint-group routes take a VPN id in the path but ignore
+// it; this fills the slot where there is no VPN.
 const anyVPN = "-"
 
 // Defaults the platform applies when a value is left out. The provider sends

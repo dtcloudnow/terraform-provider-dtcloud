@@ -1,0 +1,120 @@
+- en: |-
+    Manages an object storage (S3) bucket, with its versioning, lifecycle rules and CORS rules.
+  tr: |-
+    Bir nesne depolama (S3) bucket'ını sürümleme, yaşam döngüsü kuralları ve CORS kurallarıyla birlikte yönetir.
+- en: |-
+    The bucket is reached with the provider's `s3` settings -- the object storage endpoint and an S3 key -- not with the DT Cloud API key. The provider page's "Object storage (S3)" section shows where they come from.
+  tr: |-
+    Bucket'a DT Cloud API anahtarıyla değil, provider'ın `s3` ayarlarıyla -- nesne depolama adresi ve bir S3 anahtarıyla -- erişilir. Bunların nereden alındığını provider sayfasının "Object storage (S3)" bölümü gösterir.
+- en: |-
+    A bucket for log chunks: old chunks expire, and every version is kept for a week after it is replaced.
+  tr: |-
+    Log parçaları için bir bucket: eski parçaların süresi dolar ve her sürüm, yerine yenisi geldikten sonra bir hafta saklanır.
+- en: |-
+    A bucket a web page in another site reads from.
+  tr: |-
+    Başka bir sitedeki bir web sayfasının okuduğu bir bucket.
+- en: |-
+    Name of the bucket: 3 to 63 lowercase letters, digits, dots and hyphens. Names are shared by every account on the service, so one taken by anybody else is refused.
+  tr: |-
+    Bucket'ın adı: 3 ile 63 arası küçük harf, rakam, nokta ve tire. Adlar hizmetteki bütün hesaplar arasında ortaktır; bu yüzden başka birinin aldığı bir ad reddedilir.
+- en: |-
+    Cross-origin rules, for browsers that read the bucket from another site.
+  tr: |-
+    Bucket'ı başka bir siteden okuyan tarayıcılar için çapraz köken (CORS) kuralları.
+- en: |-
+    Delete every object in the bucket, every version included, when the bucket is destroyed. Without it a bucket that still holds objects is not deleted. Apply it before the destroy that needs it.
+  tr: |-
+    Bucket silinirken içindeki her nesneyi, bütün sürümleriyle birlikte sil. Bu olmadan hâlâ nesne barındıran bir bucket silinmez. Buna ihtiyaç duyan silmeden önce apply edin.
+- en: |-
+    Rules that delete objects after a number of days. Each rule needs at least one of `expiration_days`, `noncurrent_version_expiration_days` and `abort_incomplete_multipart_upload_days`.
+  tr: |-
+    Nesneleri belirli bir gün sayısından sonra silen kurallar. Her kural `expiration_days`, `noncurrent_version_expiration_days` ve `abort_incomplete_multipart_upload_days` alanlarından en az birine ihtiyaç duyar.
+- en: |-
+    Keep every version of every object. Once on, versioning cannot be removed from a bucket, only suspended: `enabled = false` stops new versions and keeps the old ones. Left out, the bucket's setting is reported and not changed.
+  tr: |-
+    Her nesnenin her sürümünü sakla. Bir kez açıldıktan sonra sürümleme bucket'tan kaldırılamaz, yalnızca askıya alınabilir: `enabled = false` yeni sürümleri durdurur ve eskileri korur. Belirtilmezse bucket'ın ayarı raporlanır ve değiştirilmez.
+- en: |-
+    Address of the bucket: the endpoint followed by the bucket name.
+  tr: |-
+    Bucket'ın adresi: hizmet adresi ve ardından bucket adı.
+- en: |-
+    HTTP methods allowed: `GET`, `PUT`, `POST`, `DELETE`, `HEAD`.
+  tr: |-
+    İzin verilen HTTP metotları: `GET`, `PUT`, `POST`, `DELETE`, `HEAD`.
+- en: |-
+    Origins allowed, such as `https://example.com`, or `*` for any.
+  tr: |-
+    İzin verilen kökenler; örneğin `https://example.com`, ya da herhangi biri için `*`.
+- en: |-
+    Request headers a browser may send.
+  tr: |-
+    Bir tarayıcının gönderebileceği istek başlıkları.
+- en: |-
+    Response headers a browser may read.
+  tr: |-
+    Bir tarayıcının okuyabileceği yanıt başlıkları.
+- en: |-
+    How long a browser may cache the answer to a preflight request.
+  tr: |-
+    Bir tarayıcının ön kontrol (preflight) isteğinin yanıtını ne kadar süre önbellekte tutabileceği.
+- en: |-
+    Name of the rule, unique in the bucket.
+  tr: |-
+    Kuralın adı; bucket içinde benzersiz.
+- en: |-
+    Discard the parts of an upload left unfinished this many days after it started.
+  tr: |-
+    Yarım kalmış bir yüklemenin parçalarını, yükleme başladıktan bu kadar gün sonra at.
+- en: |-
+    Whether the rule is applied.
+  tr: |-
+    Kuralın uygulanıp uygulanmadığı.
+- en: |-
+    Delete objects this many days after they were written.
+  tr: |-
+    Nesneleri yazıldıktan bu kadar gün sonra sil.
+- en: |-
+    Delete an old version this many days after a newer one replaced it. Applies to versioned buckets.
+  tr: |-
+    Eski bir sürümü, yerine daha yenisi geldikten bu kadar gün sonra sil. Sürümlemesi açık bucket'lar için geçerlidir.
+- en: |-
+    Apply the rule only to keys starting with this, such as `logs/`. Empty applies it to every object.
+  tr: |-
+    Kuralı yalnızca bununla başlayan anahtarlara uygula; örneğin `logs/`. Boş bırakılırsa her nesneye uygulanır.
+- en: |-
+    `true` keeps versions; `false` suspends versioning.
+  tr: |-
+    `true` sürümleri saklar; `false` sürümlemeyi askıya alır.
+- en: |-
+    **Names are shared by every account on the service.** A name somebody else already uses is refused at apply, so prefer names that carry your organisation, such as `acme-logs`.
+  tr: |-
+    **Adlar hizmetteki bütün hesaplar arasında ortaktır.** Başka birinin kullandığı bir ad apply sırasında reddedilir; bu yüzden kuruluşunuzun adını taşıyan adlar tercih edin, örneğin `acme-logs`.
+- en: |-
+    **What changes in place.** `versioning`, `lifecycle_rule`, `cors_rule` and `force_destroy`. A new `name` is a new bucket.
+  tr: |-
+    **Yerinde değişenler.** `versioning`, `lifecycle_rule`, `cors_rule` ve `force_destroy`. Yeni bir `name` yeni bir bucket demektir.
+- en: |-
+    **Versioning is suspended, never removed.** Once a bucket has kept versions, `enabled = false` stops new ones and keeps the old ones until a lifecycle rule or a person deletes them.
+  tr: |-
+    **Sürümleme kaldırılmaz, askıya alınır.** Bir bucket sürüm saklamaya başladıktan sonra `enabled = false` yenilerini durdurur ve eskileri, bir yaşam döngüsü kuralı ya da bir kişi silene kadar korur.
+- en: |-
+    **A bucket that holds objects is not deleted.** The destroy stops with an error and the bucket stays. Set `force_destroy = true` and apply before the destroy that should empty it: every object and every version goes with it.
+  tr: |-
+    **Nesne barındıran bir bucket silinmez.** Silme bir hatayla durur ve bucket kalır. Onu boşaltması gereken silmeden önce `force_destroy = true` ayarlayıp apply edin: her nesne ve her sürüm onunla birlikte gider.
+- en: |-
+    **Rules set outside Terraform show as changes.** The lifecycle and CORS rules here are the bucket's whole list, so one added in another tool is planned for removal.
+  tr: |-
+    **Terraform dışında eklenen kurallar değişiklik olarak görünür.** Buradaki yaşam döngüsü ve CORS kuralları bucket'ın listesinin tamamıdır; bu yüzden başka bir araçla eklenen bir kuralın kaldırılması planlanır.
+- en: |-
+    `create` and `update` default to 5 minutes, `delete` to 60: with `force_destroy` the objects are deleted one by one before the bucket.
+  tr: |-
+    `create` ve `update` varsayılan olarak 5 dakika, `delete` 60 dakikadır: `force_destroy` ile nesneler bucket'tan önce tek tek silinir.
+- en: |-
+    Buckets are addressed by name, so the name is the import id.
+  tr: |-
+    Bucket'lar adlarıyla adreslenir, bu yüzden import kimliği addır.
+- en: |-
+    Everything but `force_destroy` is read back; it is recorded as `false`.
+  tr: |-
+    `force_destroy` dışında her şey geri okunur; o `false` olarak kaydedilir.

@@ -238,3 +238,35 @@
     It is run once per machine, not once per configuration. Pass `-api-url` when your account is not on the default endpoint. A `terraform plan` without credentials also prints the full path to the command in its error.
   tr: |-
     Her konfigürasyon için değil, makine başına bir kez çalıştırılır. Hesabınız varsayılan adreste değilse `-api-url` verin. Kimlik bilgisi olmadan çalıştırılan bir `terraform plan` da hata mesajında komutun tam yolunu gösterir.
+- en: |-
+    Storing files: your first bucket (optional)
+  tr: |-
+    Dosya saklamak: ilk bucket'ınız (isteğe bağlı)
+- en: |-
+    Buckets live on the S3 object storage service, which has its own address and keys. Skip this section if you do not use it: nothing above needs it.
+  tr: |-
+    Bucket'lar, kendi adresi ve anahtarları olan S3 nesne depolama hizmetinde bulunur. Kullanmıyorsanız bu bölümü atlayın: yukarıdakilerin hiçbiri buna ihtiyaç duymaz.
+- en: |-
+    Give Terraform the keys through the environment, and the endpoint in the provider block:
+  tr: |-
+    Anahtarları Terraform'a ortam değişkenleriyle, adresi provider bloğunda verin:
+- en: |-
+    Describe a bucket and apply. Bucket names are shared by every account on the service, so give yours a name of your own, such as your organisation's:
+  tr: |-
+    Bir bucket tanımlayın ve apply edin. Bucket adları hizmetteki bütün hesaplar arasında ortaktır; bu yüzden size özgü bir ad verin, örneğin kuruluşunuzun adını taşıyan:
+- en: |-
+    Its `access_key`, `secret_key` and `endpoint` are what the application needs. The secret is kept in the state file, so keep that file private.
+  tr: |-
+    Uygulamanın ihtiyaç duyduğu değerler `access_key`, `secret_key` ve `endpoint`'tir. Gizli anahtar state dosyasında tutulur; bu yüzden o dosyayı gizli tutun.
+- en: |-
+    In the console, open **My Products**, select your S3 product, and go to its **Authentication Info** tab. Choose **Generate Access Key** and note the access key and the secret key -- it is shown only once. The endpoint is under **API Information** on the same tab.
+  tr: |-
+    Konsolda **My Products** sayfasını açın, S3 ürününüzü seçin ve **Authentication Info** sekmesine gidin. **Generate Access Key** seçeneğiyle bir anahtar oluşturun; erişim anahtarını ve gizli anahtarı not edin -- gizli anahtar yalnızca bir kez gösterilir. Adres aynı sekmede **API Information** altındadır.
+- en: |-
+    The key you generated is Terraform's own. A product allows two keys, so one is left for an application, which `dtcloud_s3_access_key` creates and revokes with the rest of the configuration:
+  tr: |-
+    Oluşturduğunuz anahtar Terraform'un kendi anahtarıdır. Bir ürün iki anahtara izin verir; bu yüzden bir uygulama için bir anahtar kalır ve `dtcloud_s3_access_key` onu konfigürasyonun geri kalanıyla birlikte oluşturur ve iptal eder:
+- en: |-
+    the S3 product's Product ID under My Products
+  tr: |-
+    My Products altındaki S3 ürününün Product ID değeri

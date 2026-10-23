@@ -8,12 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudVPN looks up one VPN by id.
-//
-// It reads the same four endpoints as the resource and reports the same
-// fields, except the pre-shared key: a data source is for referencing a VPN,
-// such as reading the address the peer has to connect to, not for copying its
-// secret into another part of the configuration.
+// DataSourceDtcloudVPN looks up one VPN by id. It reports what the resource
+// does except the pre-shared key, which a reference has no use for.
 func DataSourceDtcloudVPN() *schema.Resource {
 	s := map[string]*schema.Schema{
 		"id": {
