@@ -351,10 +351,8 @@ func TestOfflineDtcloudVPN_unchangedSideIsNotSent(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudVPN_peerIDFollowsPeerAddress pins the default of peer_id:
-// left out, it is the peer's address, and it moves with the address. Keeping
-// the old value would send the new peer its predecessor's identity, and the
-// tunnel would never come up.
+// TestOfflineDtcloudVPN_peerIDFollowsPeerAddress: left out, peer_id is the
+// peer's address and moves with it; a stale one would keep the tunnel down.
 func TestOfflineDtcloudVPN_peerIDFollowsPeerAddress(t *testing.T) {
 	api := newFakeVPNAPI()
 	server := httptest.NewServer(api)
@@ -537,11 +535,9 @@ func TestOfflineDtcloudVPN_sharedServiceOutlivesTheFirstVPN(t *testing.T) {
 	})
 }
 
-// TestOfflineDtcloudVPN_writesAreSerialised runs writes side by side in one
-// apply while the fake leaves the platform's gaps open between their steps.
-// Without the write lock, the update's clean-up deletes the endpoint groups the
-// second VPN's create has just built, and the delete removes the router's VPN
-// service while the third VPN's create is about to reuse it.
+// TestOfflineDtcloudVPN_writesAreSerialised runs writes side by side with the
+// platform's race windows held open. Without the write lock the clean-up of
+// one write removes what another create has just built or is about to reuse.
 func TestOfflineDtcloudVPN_writesAreSerialised(t *testing.T) {
 	api := newFakeVPNAPI()
 	server := httptest.NewServer(api)

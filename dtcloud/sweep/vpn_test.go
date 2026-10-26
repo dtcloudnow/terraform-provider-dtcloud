@@ -20,11 +20,9 @@ func init() {
 	})
 }
 
-// Deleting a VPN deletes its policies and endpoint groups, and with the
-// router's last VPN its VPN service. A delete cut short between those steps
-// leaves some of them behind; they are named after the VPN, so the ones a test
-// left are found by name afterwards. A router is refused while it still has a
-// VPN service, which is why the router sweeper runs after this one.
+// A VPN's delete also removes its policies, endpoint groups and the router's
+// last VPN service; one cut short leaves some behind, found here by the VPN's
+// name. Routers are swept after this, as one with a VPN service is refused.
 func sweepVPNs(region string) error {
 	ctx := context.Background()
 	c, err := client(region)

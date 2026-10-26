@@ -39,6 +39,7 @@ var subcategoryOrder = []string{
 	"Compute",
 	"Networking",
 	"Storage",
+	"Object Storage",
 	"Images",
 	"Kubernetes",
 	"Access",

@@ -170,3 +170,51 @@
     The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started" guide shows how to run it from there. It prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file with the right permissions. When the key reaches more than one project it asks which one, and prints the `project_id` line for the provider block rather than saving it. `-profile <name>` saves a second account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
   tr: |-
     Provider dosyası aynı zamanda kendi kurulum komutudur: `configure`. Terraform bu dosyayı `PATH`'inize değil, konfigürasyonun `.terraform` klasörüne indirir; "Getting started" rehberi onu oradan nasıl çalıştıracağınızı gösterir. Erişim anahtarını, gizli anahtarı ve bölgeyi sorar, kaydetmeden önce API'ye karşı doğrular ve dosyayı doğru izinlerle yazar. Anahtar birden fazla projeye erişiyorsa hangisi olduğunu sorar ve projeyi kaydetmek yerine provider bloğu için `project_id` satırını yazdırır. `-profile <name>` ikinci bir hesabı kaydeder; bu hesap `profile` argümanı ya da `DTCLOUD_PROFILE` ile seçilir.
+- en: |-
+    Object storage (S3)
+  tr: |-
+    Nesne depolama (S3)
+- en: |-
+    The `dtcloud_s3_*` resources manage buckets on the S3 object storage service. They talk to the service's own endpoint with an S3 key rather than to the DT Cloud API, so they need settings of their own -- and a configuration without them needs none.
+  tr: |-
+    `dtcloud_s3_*` kaynakları S3 nesne depolama hizmetindeki bucket'ları yönetir. DT Cloud API'si yerine hizmetin kendi adresiyle bir S3 anahtarı kullanarak konuşurlar; bu yüzden kendi ayarlarına ihtiyaç duyarlar -- bu kaynakları kullanmayan bir konfigürasyon ise hiçbirine ihtiyaç duymaz.
+- en: |-
+    Buy the S3 service in the console.
+  tr: |-
+    Konsoldan S3 hizmetini satın alın.
+- en: |-
+    Give the endpoint in the provider's `s3` block and the keys in the environment:
+  tr: |-
+    Adresi provider'ın `s3` bloğunda, anahtarları ortam değişkenlerinde verin:
+- en: |-
+    Every value of the `s3` block can come from its environment variable instead: `DTCLOUD_S3_ENDPOINT`, `DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Buckets belong to the S3 service, not to a project, so `project_id` does not apply to them.
+  tr: |-
+    `s3` bloğundaki her değer bunun yerine kendi ortam değişkeninden de gelebilir: `DTCLOUD_S3_ENDPOINT`, `DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Bucket'lar bir projeye değil S3 hizmetine aittir; bu yüzden `project_id` onlara uygulanmaz.
+- en: |-
+    Object storage (S3) settings, needed only by the `dtcloud_s3_*` resources. Each value can come from its environment variable instead, and a configuration without S3 resources needs none of them.
+  tr: |-
+    Nesne depolama (S3) ayarları; yalnızca `dtcloud_s3_*` kaynakları için gereklidir. Her değer bunun yerine kendi ortam değişkeninden gelebilir ve S3 kaynağı olmayan bir konfigürasyon bunların hiçbirine ihtiyaç duymaz.
+- en: |-
+    Region name the requests are signed with. The service accepts any, so it rarely needs setting. Falls back to `DTCLOUD_S3_REGION`, then to `us-east-1`.
+  tr: |-
+    İsteklerin imzalandığı bölge adı. Hizmet her adı kabul eder, bu yüzden nadiren ayarlanması gerekir. Verilmezse `DTCLOUD_S3_REGION`, o da yoksa `us-east-1` kullanılır.
+- en: |-
+    S3 secret key, shown once when the key is created. Falls back to `DTCLOUD_S3_SECRET_KEY`.
+  tr: |-
+    Anahtar oluşturulurken bir kez gösterilen S3 gizli anahtarı. Verilmezse `DTCLOUD_S3_SECRET_KEY` kullanılır.
+- en: |-
+    `dtcloud_s3_access_key` creates keys for applications through the DT Cloud API and needs none of these settings. An account with more than one S3 service gives each further service a provider block of its own, with an `alias`, and names it on the buckets that belong there:
+  tr: |-
+    `dtcloud_s3_access_key` uygulamalar için anahtarları DT Cloud API'si üzerinden oluşturur ve bu ayarların hiçbirine ihtiyaç duymaz. Birden fazla S3 hizmeti olan bir hesap, her ek hizmet için `alias` taşıyan ayrı bir provider bloğu tanımlar ve o hizmete ait bucket'larda bu bloğu belirtir:
+- en: |-
+    S3 access key, from Generate Access Key on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ACCESS_KEY`.
+  tr: |-
+    S3 ürününün Authentication Info sekmesindeki Generate Access Key ile alınan S3 erişim anahtarı. Verilmezse `DTCLOUD_S3_ACCESS_KEY` kullanılır.
+- en: |-
+    Under **My Products**, open the S3 product's **Authentication Info** tab, choose **Generate Access Key**, and note the keys; the secret key is shown once. The endpoint is under **API Information**.
+  tr: |-
+    **My Products** altında S3 ürününün **Authentication Info** sekmesini açın, **Generate Access Key** seçeneğini kullanın ve anahtarları not edin; gizli anahtar yalnızca bir kez gösterilir. Adres **API Information** altındadır.
+- en: |-
+    Address of the object storage service: Endpoint under API Information on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ENDPOINT`.
+  tr: |-
+    Nesne depolama hizmetinin adresi: S3 ürününün Authentication Info sekmesinde API Information altındaki Endpoint. Verilmezse `DTCLOUD_S3_ENDPOINT` kullanılır.

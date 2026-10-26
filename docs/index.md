@@ -56,9 +56,9 @@ The "Getting started" guide walks through a first machine step by step.
 | `dtcloud_image` | `dtcloud_routers` |
 | `dtcloud_kubernetes_cluster` | `dtcloud_router_interfaces` |
 | `dtcloud_kubernetes_node_group` | `dtcloud_router_static_routes` |
-|  | `dtcloud_vpn` |
-|  | `dtcloud_vpns` |
-|  | `dtcloud_lb` |
+| `dtcloud_s3_bucket` | `dtcloud_vpn` |
+| `dtcloud_s3_bucket_policy` | `dtcloud_vpns` |
+| `dtcloud_s3_access_key` | `dtcloud_lb` |
 |  | `dtcloud_lbs` |
 |  | `dtcloud_lb_vms` |
 |  | `dtcloud_lb_flavors` |
@@ -168,6 +168,54 @@ one, and prints the `project_id` line for the provider block rather than saving 
 `-profile <name>` saves a second account, selected with the `profile` argument or
 `DTCLOUD_PROFILE`.
 
+## Object storage (S3)
+
+The `dtcloud_s3_*` resources manage buckets on the S3 object storage service. They talk to the
+service's own endpoint with an S3 key rather than to the DT Cloud API, so they need settings of their
+own -- and a configuration without them needs none.
+
+1. Buy the S3 service in the console.
+2. Under **My Products**, open the S3 product's **Authentication Info** tab, choose **Generate Access
+   Key**, and note the keys; the secret key is shown once. The endpoint is under **API Information**.
+3. Give the endpoint in the provider's `s3` block and the keys in the environment:
+
+```terraform
+provider "dtcloud" {
+  s3 {
+    endpoint = "https://<object storage endpoint>"
+  }
+}
+```
+
+```sh
+export DTCLOUD_S3_ACCESS_KEY="..."
+export DTCLOUD_S3_SECRET_KEY="..."
+```
+
+Every value of the `s3` block can come from its environment variable instead: `DTCLOUD_S3_ENDPOINT`,
+`DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Buckets belong to the S3 service,
+not to a project, so `project_id` does not apply to them.
+
+`dtcloud_s3_access_key` creates keys for applications through the DT Cloud API and needs none of
+these settings. An account with more than one S3 service gives each further service a provider block
+of its own, with an `alias`, and names it on the buckets that belong there:
+
+```terraform
+provider "dtcloud" {
+  alias = "archive"
+  s3 {
+    endpoint   = "https://<archive service endpoint>"
+    access_key = var.archive_access_key
+    secret_key = var.archive_secret_key
+  }
+}
+
+resource "dtcloud_s3_bucket" "backups" {
+  provider = dtcloud.archive
+  name     = "acme-backups"
+}
+```
+
 ## Projects
 
 An API key belongs to a user, and a user can reach several projects in a region. The API does not
@@ -248,4 +296,15 @@ region does not count; there the API uses the region's first project.
 - `profile` (String) Which account in the configuration file to use. Defaults to the file's `default_profile`, then to `default`.
 - `project_id` (String) Project to work in. Required when the key reaches more than one project in the region: the provider then refuses to start without it, and its error lists the projects with their ids. The API keeps one selected project per user, the same one the console shows, so the provider switches that selection to this project when it is configured. With a single project it can be left out. Read from here or `DTCLOUD_PROJECT_ID`, never from the configuration file: the project belongs to the configuration, so that each configuration on a machine can work in its own.
 - `region_id` (String) Region / server id, sent as the serverId query parameter on every request.
+- `s3` (Block List, Max: 1) Object storage (S3) settings, needed only by the `dtcloud_s3_*` resources. Each value can come from its environment variable instead, and a configuration without S3 resources needs none of them. (see [below for nested schema](#nestedblock--s3))
 - `secret_key` (String, Sensitive) API secret key, sent as the x-api-secret-key header.
+
+<a id="nestedblock--s3"></a>
+### Nested Schema for `s3`
+
+Optional:
+
+- `access_key` (String) S3 access key, from Generate Access Key on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ACCESS_KEY`.
+- `endpoint` (String) Address of the object storage service: Endpoint under API Information on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ENDPOINT`.
+- `region` (String) Region name the requests are signed with. The service accepts any, so it rarely needs setting. Falls back to `DTCLOUD_S3_REGION`, then to `us-east-1`.
+- `secret_key` (String, Sensitive) S3 secret key, shown once when the key is created. Falls back to `DTCLOUD_S3_SECRET_KEY`.

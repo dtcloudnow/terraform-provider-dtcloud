@@ -2,6 +2,7 @@ package dtcloud
 
 import (
 	"context"
+	"os"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/config"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/elasticip"
@@ -11,6 +12,7 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/limit"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/loadbalancer"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/network"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/objectstorage"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/project"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/region"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/router"
@@ -81,6 +83,44 @@ func Provider() *schema.Provider {
 				DefaultFunc: schema.EnvDefaultFunc("DTCLOUD_PROFILE", nil),
 				Description: "Which account in the configuration file to use. Defaults to the file's " +
 					"`default_profile`, then to `default`.",
+			},
+
+			// Object storage speaks the S3 protocol to its own endpoint with its
+			// own keys, so it has settings of its own. See dtcloud/config/s3.go.
+			"s3": {
+				Type:     schema.TypeList,
+				Optional: true,
+				MaxItems: 1,
+				Description: "Object storage (S3) settings, needed only by the `dtcloud_s3_*` resources. " +
+					"Each value can come from its environment variable instead, and a configuration without " +
+					"S3 resources needs none of them.",
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"endpoint": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: "Address of the object storage service: Endpoint under API Information on the S3 " +
+								"product's Authentication Info tab. Falls back to `DTCLOUD_S3_ENDPOINT`.",
+						},
+						"access_key": {
+							Type:        schema.TypeString,
+							Optional:    true,
+							Description: "S3 access key, from Generate Access Key on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ACCESS_KEY`.",
+						},
+						"secret_key": {
+							Type:        schema.TypeString,
+							Optional:    true,
+							Sensitive:   true,
+							Description: "S3 secret key, shown once when the key is created. Falls back to `DTCLOUD_S3_SECRET_KEY`.",
+						},
+						"region": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: "Region name the requests are signed with. The service accepts any, so it rarely " +
+								"needs setting. Falls back to `DTCLOUD_S3_REGION`, then to `" + config.DefaultS3Region + "`.",
+						},
+					},
+				},
 			},
 		},
 		DataSourcesMap: map[string]*schema.Resource{
@@ -172,6 +212,10 @@ func Provider() *schema.Provider {
 
 			"dtcloud_kubernetes_cluster":    kubernetes.ResourceDtcloudKubernetesCluster(),
 			"dtcloud_kubernetes_node_group": kubernetes.ResourceDtcloudKubernetesNodeGroup(),
+
+			"dtcloud_s3_bucket":        objectstorage.ResourceDtcloudS3Bucket(),
+			"dtcloud_s3_bucket_policy": objectstorage.ResourceDtcloudS3BucketPolicy(),
+			"dtcloud_s3_access_key":    objectstorage.ResourceDtcloudS3AccessKey(),
 		},
 	}
 
@@ -197,6 +241,7 @@ func providerConfigure(d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 		ProjectID:   d.Get("project_id").(string),
 		ConfigFile:  d.Get("config_file").(string),
 		Profile:     d.Get("profile").(string),
+		S3:          s3Settings(d),
 	}
 
 	client, warnings, err := conf.Client()
@@ -222,4 +267,25 @@ func providerConfigure(d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 		})
 	}
 	return client, diags
+}
+
+// s3Settings reads the s3 block. A nested block's attributes take no
+// DefaultFunc, so the environment is consulted here for whatever it leaves out.
+func s3Settings(d *schema.ResourceData) config.S3Settings {
+	var block map[string]interface{}
+	if l, ok := d.Get("s3").([]interface{}); ok && len(l) > 0 && l[0] != nil {
+		block = l[0].(map[string]interface{})
+	}
+	value := func(key, env string) string {
+		if v, _ := block[key].(string); v != "" {
+			return v
+		}
+		return os.Getenv(env)
+	}
+	return config.S3Settings{
+		Endpoint:  value("endpoint", "DTCLOUD_S3_ENDPOINT"),
+		AccessKey: value("access_key", "DTCLOUD_S3_ACCESS_KEY"),
+		SecretKey: value("secret_key", "DTCLOUD_S3_SECRET_KEY"),
+		Region:    value("region", "DTCLOUD_S3_REGION"),
+	}
 }

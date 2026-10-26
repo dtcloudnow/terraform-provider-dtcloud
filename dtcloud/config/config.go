@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	dtgo "github.com/dtcloudnow/dt-go/v26"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 )
@@ -29,6 +30,9 @@ type Config struct {
 	// Both may be empty; see file.go for the defaults.
 	ConfigFile string
 	Profile    string
+
+	// S3 is optional; see s3.go.
+	S3 S3Settings
 }
 
 // CombinedConfig is passed to every CRUD function as `meta`. It wraps the
@@ -48,6 +52,14 @@ type CombinedConfig struct {
 
 	locksMu sync.Mutex
 	locks   map[string]*sync.Mutex
+
+	s3Settings S3Settings
+	s3Once     sync.Once
+	s3Client   *s3.Client
+	s3Err      error
+
+	s3KeysMu sync.Mutex
+	s3Keys   map[string]bool
 }
 
 // DTClient returns the underlying dt-go API client.
@@ -192,7 +204,7 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 	guard.pin = sel.pin
 	guard.verified = time.Now()
 
-	return &CombinedConfig{client: dtClient, project: sel.project, otherProjects: sel.others, ProjectWarnings: sel.warnings}, warnings, nil
+	return &CombinedConfig{client: dtClient, project: sel.project, otherProjects: sel.others, ProjectWarnings: sel.warnings, s3Settings: c.S3}, warnings, nil
 }
 
 // setupCommand renders how to invoke this binary's setup command. The absolute

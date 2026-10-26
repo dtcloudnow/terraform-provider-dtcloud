@@ -14,13 +14,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudVPN manages a site-to-site IPsec VPN.
-//
-// The VPN, its two policies and its two endpoint groups are one resource
-// because the platform creates and deletes them as one; see the package
-// comment. The policies cannot change in place -- the network layer refuses to
-// update a policy a connection is using -- so the policy blocks force a new
-// VPN. Everything else is updated in place.
+// ResourceDtcloudVPN manages a site-to-site IPsec VPN, with its policies and
+// endpoint groups (see the package comment). A policy in use cannot be updated,
+// so the policy blocks force a new VPN; everything else changes in place.
 func ResourceDtcloudVPN() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a site-to-site IPsec VPN between a router and a peer gateway, together with its IKE and IPsec policies.",

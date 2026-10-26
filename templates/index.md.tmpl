@@ -62,9 +62,9 @@ The "Getting started" guide walks through a first machine step by step.
 | `dtcloud_image` | `dtcloud_routers` |
 | `dtcloud_kubernetes_cluster` | `dtcloud_router_interfaces` |
 | `dtcloud_kubernetes_node_group` | `dtcloud_router_static_routes` |
-|  | `dtcloud_vpn` |
-|  | `dtcloud_vpns` |
-|  | `dtcloud_lb` |
+| `dtcloud_s3_bucket` | `dtcloud_vpn` |
+| `dtcloud_s3_bucket_policy` | `dtcloud_vpns` |
+| `dtcloud_s3_access_key` | `dtcloud_lb` |
 |  | `dtcloud_lbs` |
 |  | `dtcloud_lb_vms` |
 |  | `dtcloud_lb_flavors` |
@@ -127,6 +127,54 @@ writes the file with the right permissions. When the key reaches more than one p
 one, and prints the `project_id` line for the provider block rather than saving it.
 `-profile <name>` saves a second account, selected with the `profile` argument or
 `DTCLOUD_PROFILE`.
+
+## Object storage (S3)
+
+The `dtcloud_s3_*` resources manage buckets on the S3 object storage service. They talk to the
+service's own endpoint with an S3 key rather than to the DT Cloud API, so they need settings of their
+own -- and a configuration without them needs none.
+
+1. Buy the S3 service in the console.
+2. Under **My Products**, open the S3 product's **Authentication Info** tab, choose **Generate Access
+   Key**, and note the keys; the secret key is shown once. The endpoint is under **API Information**.
+3. Give the endpoint in the provider's `s3` block and the keys in the environment:
+
+```terraform
+provider "dtcloud" {
+  s3 {
+    endpoint = "https://<object storage endpoint>"
+  }
+}
+```
+
+```sh
+export DTCLOUD_S3_ACCESS_KEY="..."
+export DTCLOUD_S3_SECRET_KEY="..."
+```
+
+Every value of the `s3` block can come from its environment variable instead: `DTCLOUD_S3_ENDPOINT`,
+`DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Buckets belong to the S3 service,
+not to a project, so `project_id` does not apply to them.
+
+`dtcloud_s3_access_key` creates keys for applications through the DT Cloud API and needs none of
+these settings. An account with more than one S3 service gives each further service a provider block
+of its own, with an `alias`, and names it on the buckets that belong there:
+
+```terraform
+provider "dtcloud" {
+  alias = "archive"
+  s3 {
+    endpoint   = "https://<archive service endpoint>"
+    access_key = var.archive_access_key
+    secret_key = var.archive_secret_key
+  }
+}
+
+resource "dtcloud_s3_bucket" "backups" {
+  provider = dtcloud.archive
+  name     = "acme-backups"
+}
+```
 
 ## Projects
 
