@@ -165,7 +165,7 @@ func waitForVolume(ctx context.Context, client *dtgo.Client, id string, timeout 
 		// and the volume leaving `available` cannot end the wait on its own.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -197,6 +197,6 @@ func waitForVolumeGone(ctx context.Context, client *dtgo.Client, id string, time
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }

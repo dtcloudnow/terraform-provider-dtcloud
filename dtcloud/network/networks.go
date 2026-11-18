@@ -102,7 +102,7 @@ func waitForNetwork(ctx context.Context, client *dtgo.Client, id string, timeout
 		MinTimeout:                wait.Pace(3 * time.Second),
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -129,6 +129,6 @@ func waitForNetworkGone(ctx context.Context, client *dtgo.Client, id string, tim
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }

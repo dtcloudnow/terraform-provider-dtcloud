@@ -102,7 +102,7 @@ func waitForAssociation(ctx context.Context, client *dtgo.Client, id, wantPort s
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -129,6 +129,6 @@ func waitForGone(ctx context.Context, client *dtgo.Client, id string, timeout ti
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }

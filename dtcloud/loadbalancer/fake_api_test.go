@@ -138,6 +138,12 @@ type fakeLBAPI struct {
 	// lbLists counts the requests for the whole load balancer list.
 	lbLists int
 	updates int
+
+	// flakyReads is how many load balancer detail reads after each create or
+	// update the gateway answers with 502, as it now and then does.
+	flakyReads int
+	// badGateways is how many of those are still to come.
+	badGateways int
 }
 
 type fakeFIP struct {
@@ -198,6 +204,11 @@ func (f *fakeLBAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.listLBs(w)
 	case r.Method == http.MethodGet && len(seg) == 2 && seg[0] == "vms":
 		f.listCandidateVMs(w, seg[1])
+	case r.Method == http.MethodGet && len(seg) == 2 && seg[1] == "details" && f.badGateways > 0:
+		f.badGateways--
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, "<html><body><h1>502 Bad Gateway</h1></body></html>")
 	case r.Method == http.MethodGet && len(seg) == 2 && seg[1] == "details":
 		f.lbDetails(w, seg[0])
 	case r.Method == http.MethodPut && len(seg) == 1:
@@ -354,6 +365,7 @@ func (f *fakeLBAPI) createLB(w http.ResponseWriter, r *http.Request) {
 		fip.LBID = id
 		f.lbs[id].fipHidden = 4
 	}
+	f.badGateways = f.flakyReads
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"loadbalancer": map[string]any{"id": id}})
 }
 
@@ -466,6 +478,7 @@ func (f *fakeLBAPI) updateLB(w http.ResponseWriter, r *http.Request, id string) 
 		lb.Enabled = *body.Enabled
 	}
 	f.updates++
+	f.badGateways = f.flakyReads
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"message": "updated"})
 }
 

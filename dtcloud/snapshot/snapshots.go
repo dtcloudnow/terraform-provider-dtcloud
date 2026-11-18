@@ -108,7 +108,7 @@ func waitForSnapshot(ctx context.Context, client *dtgo.Client, id string, timeou
 		// accepted and the snapshot leaving `available` cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -139,7 +139,7 @@ func waitForSnapshotGone(ctx context.Context, client *dtgo.Client, id string, ti
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
