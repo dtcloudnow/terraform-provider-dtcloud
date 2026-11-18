@@ -120,15 +120,13 @@ func readCluster(ctx context.Context, client *dtgo.Client, id string) (clusterVi
 }
 
 // waitFor polls the cluster until done reports true or returns an error; a
-// _FAILED status also stops it. A few failed reads in a row are tolerated,
-// since these waits are long enough to meet a gateway error.
+// _FAILED status also stops it.
 //
 // Right after a request the platform can still show the previous operation's
 // result, e.g. CREATE_FAILED for a few seconds after a delete is accepted. So a
 // failed status seen before any _IN_PROGRESS is only believed once it changes,
 // or after maxStaleReads reads.
 func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.Duration, failOnFailed bool, done func(clusterView) (bool, error)) error {
-	misses := 0
 	progressed, stale, staleReads := false, "", 0
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"pending"},
@@ -136,13 +134,8 @@ func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.D
 		Refresh: func() (interface{}, string, error) {
 			view, err := readCluster(ctx, client, id)
 			if err != nil {
-				if dterr.IsTransient(err) && misses < maxTransientMisses {
-					misses++
-					return "transient", "pending", nil
-				}
 				return nil, "", err
 			}
-			misses = 0
 			status := view.status()
 			if strings.HasSuffix(status, "_IN_PROGRESS") {
 				progressed = true
@@ -169,16 +162,13 @@ func waitFor(ctx context.Context, client *dtgo.Client, id string, timeout time.D
 		PollInterval:              wait.Pace(20 * time.Second),
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
 // maxStaleReads is how many reads a failed status seen before any progress is
 // taken for the previous operation's.
 const maxStaleReads = 3
-
-// maxTransientMisses is how many failed reads in a row a waiter tolerates.
-const maxTransientMisses = 5
 
 // waitSettled waits until no operation is running on the cluster. A failed
 // earlier operation counts as settled: the next one may well be what repairs it.

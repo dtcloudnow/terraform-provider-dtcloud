@@ -93,6 +93,12 @@ ENHANCEMENTS:
 
 BUG FIXES:
 
+* provider: A single gateway error (such as `502 Bad Gateway`) while waiting for
+  a change to finish failed the apply, although the change itself went through.
+  A resource being created was then marked tainted and replaced on the next
+  apply. The waits of VMs, volumes, snapshots, images, networks, routers,
+  elastic IPs and load balancers now keep polling through up to five such
+  errors in a row, as Kubernetes clusters already did.
 * data-source/dtcloud_regions: Reading it moved the provider to the first
   region listed, so every later call of the same run went to that region:
   reads came back empty or failed ("is not a valid project"), and creates could

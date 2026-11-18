@@ -467,7 +467,7 @@ func waitForVMStatus(ctx context.Context, client *dtgo.Client, vmID string, targ
 		ContinuousTargetOccurence: 2,
 	}
 
-	raw, err := stateConf.WaitForStateContext(ctx)
+	raw, err := wait.ForState(ctx, stateConf)
 	if err != nil {
 		return dtgo.GetVirtualMachineDetails{}, err
 	}
@@ -501,7 +501,7 @@ func waitForVMDeletable(ctx context.Context, client *dtgo.Client, vmID string, t
 		Delay:        wait.Pace(2 * time.Second),
 		PollInterval: wait.Pace(3 * time.Second),
 	}
-	if _, err := stateConf.WaitForStateContext(ctx); err != nil {
+	if _, err := wait.ForState(ctx, stateConf); err != nil {
 		return fmt.Errorf("the VM did not settle before the delete: %w", err)
 	}
 	return nil
@@ -540,7 +540,7 @@ func waitForVMGone(ctx context.Context, client *dtgo.Client, vmID string, timeou
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
 
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -658,7 +658,7 @@ func waitForCondition(ctx context.Context, timeout time.Duration, check func() (
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 

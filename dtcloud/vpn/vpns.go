@@ -98,7 +98,7 @@ func waitForVPN(ctx context.Context, client *dtgo.Client, id string, timeout tim
 		// and the VPN leaving its resting state cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -127,7 +127,7 @@ func waitForVPNGone(ctx context.Context, client *dtgo.Client, id string, timeout
 		Delay:      wait.Pace(1 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 

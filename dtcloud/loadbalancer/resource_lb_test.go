@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
@@ -914,6 +915,76 @@ output "address" {
 				Check:  resource.TestCheckOutput("address", "203.0.113.10"),
 			},
 			{Config: config, PlanOnly: true},
+		},
+	})
+}
+
+func lbOnlyConfig(endpoint, name string) string {
+	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(`
+resource "dtcloud_lb" "test" {
+  name           = %q
+  flavor_id      = "lb-flavor"
+  vip_network_id = "net-1"
+}
+`, name)
+}
+
+// TestOfflineDtcloudLB_ridesOutBadGateway: the gateway in front of the API
+// answers a few reads with 502 while create and rename are being waited out.
+// Both succeed, and the load balancer is not left tainted for replacement.
+func TestOfflineDtcloudLB_ridesOutBadGateway(t *testing.T) {
+	api := newFakeLBAPI()
+	api.flakyReads = 3
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: lbOnlyConfig(server.URL, "tf-acc-lb-flaky"),
+				Check:  resource.TestCheckResourceAttr("dtcloud_lb.test", "status", "Active"),
+			},
+			{
+				Config: lbOnlyConfig(server.URL, "tf-acc-lb-renamed"),
+				Check:  resource.TestCheckResourceAttr("dtcloud_lb.test", "name", "tf-acc-lb-renamed"),
+			},
+		},
+	})
+	if api.creates != 1 {
+		t.Fatalf("the load balancer was created %d times, want once", api.creates)
+	}
+}
+
+// TestOfflineDtcloudLB_gatewayOutageFails: a gateway that keeps failing is
+// reported, not waited out until the timeout.
+func TestOfflineDtcloudLB_gatewayOutageFails(t *testing.T) {
+	api := newFakeLBAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: lbOnlyConfig(server.URL, "tf-acc-lb-outage")},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					api.flakyReads = wait.MaxTransientMisses + 1
+				},
+				Config:      lbOnlyConfig(server.URL, "tf-acc-lb-outage-renamed"),
+				ExpectError: regexp.MustCompile(`(?i)bad gateway`),
+			},
+			{
+				// The outage is over; the rename itself had gone through.
+				PreConfig: func() {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					api.flakyReads = 0
+				},
+				Config: lbOnlyConfig(server.URL, "tf-acc-lb-outage-renamed"),
+			},
 		},
 	})
 }

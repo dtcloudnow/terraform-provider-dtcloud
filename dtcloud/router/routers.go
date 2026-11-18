@@ -86,7 +86,7 @@ func waitForRouter(ctx context.Context, client *dtgo.Client, id string, timeout 
 		// and the router leaving ACTIVE cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -116,7 +116,7 @@ func waitForRouterGone(ctx context.Context, client *dtgo.Client, id string, time
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -140,7 +140,7 @@ func waitForCondition(ctx context.Context, timeout time.Duration, check func() (
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
