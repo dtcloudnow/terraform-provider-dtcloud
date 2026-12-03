@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // checkTerraformOwnedGone asserts everything this provider created is gone.
@@ -66,9 +66,9 @@ data "dtcloud_routers" "all" {
 `
 }
 
-// TestAccDtcloudRouter_lifecycle drives create → read → re-plan → import →
+// TestOfflineDtcloudRouter_lifecycle drives create → read → re-plan → import →
 // destroy, with both data sources reading along.
-func TestAccDtcloudRouter_lifecycle(t *testing.T) {
+func TestOfflineDtcloudRouter_lifecycle(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -121,10 +121,10 @@ func TestAccDtcloudRouter_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouter_createWaitsForActive pins that create does not return
+// TestOfflineDtcloudRouter_createWaitsForActive pins that create does not return
 // until the platform reports ACTIVE. Nothing here updates, so no second wait
 // could settle the status behind this one.
-func TestAccDtcloudRouter_createWaitsForActive(t *testing.T) {
+func TestOfflineDtcloudRouter_createWaitsForActive(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -141,11 +141,9 @@ func TestAccDtcloudRouter_createWaitsForActive(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouter_renameWaitsForTheName pins that the update wait watches
-// the name, not the status: a rename is acknowledged while the router is still
-// ACTIVE and still reporting the old one. It has a step to itself so no other
-// wait can settle the name behind it.
-func TestAccDtcloudRouter_renameWaitsForTheName(t *testing.T) {
+// TestOfflineDtcloudRouter_renameWaitsForTheName: the update wait checks the
+// name, since the router stays ACTIVE with the old one for a while.
+func TestOfflineDtcloudRouter_renameWaitsForTheName(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -170,10 +168,10 @@ func TestAccDtcloudRouter_renameWaitsForTheName(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouter_gatewayUpdateWaitsForTheValue is the same rule for the
+// TestOfflineDtcloudRouter_gatewayUpdateWaitsForTheValue is the same rule for the
 // other half. SNAT and the external network change one step at a time, so
 // neither wait can be deleted without something noticing.
-func TestAccDtcloudRouter_gatewayUpdateWaitsForTheValue(t *testing.T) {
+func TestOfflineDtcloudRouter_gatewayUpdateWaitsForTheValue(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -213,11 +211,9 @@ func TestAccDtcloudRouter_gatewayUpdateWaitsForTheValue(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouter_recreatedWhenDeletedOutsideTerraform covers the other
-// half of the 404 rule: a router that is gone drops out of state and the next
-// apply builds it again. It matters here because these endpoints answer with no
-// status code at all — see TestRouterNotFoundIsClassified.
-func TestAccDtcloudRouter_recreatedWhenDeletedOutsideTerraform(t *testing.T) {
+// TestOfflineDtcloudRouter_recreatedWhenDeletedOutsideTerraform: a router that
+// is gone drops out of state and is built again.
+func TestOfflineDtcloudRouter_recreatedWhenDeletedOutsideTerraform(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -251,9 +247,9 @@ func TestAccDtcloudRouter_recreatedWhenDeletedOutsideTerraform(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudRouter_rejectsNameWithHTML checks the character rule is a plan
+// TestOfflineDtcloudRouter_rejectsNameWithHTML checks the character rule is a plan
 // error rather than a request rejected halfway through an apply.
-func TestAccDtcloudRouter_rejectsNameWithHTML(t *testing.T) {
+func TestOfflineDtcloudRouter_rejectsNameWithHTML(t *testing.T) {
 	api := newFakeRouterAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -265,6 +261,70 @@ func TestAccDtcloudRouter_rejectsNameWithHTML(t *testing.T) {
 				Config:      bareRouterConfig(server.URL, "tf-acc-<script>", "net-external", true),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must not contain`),
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudRouter_gatewayCanBeDetached removes external_network_id from a
+// router and puts it back. The platform creates every router with a gateway, so
+// leaving it out on create is a plan-time error rather than a refusal mid-apply.
+func TestOfflineDtcloudRouter_gatewayCanBeDetached(t *testing.T) {
+	api := newFakeRouterAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	withGateway := bareRouterConfig(server.URL, "tf-acc-router-gw", "net-external", true)
+	withoutGateway := acctest.ProviderConfig(server.URL) + `
+resource "dtcloud_router" "test" {
+  name = "tf-acc-router-gw"
+}
+`
+	gatewayOnPlatform := func(want bool) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			rt := theRouter(api)
+			if rt == nil {
+				return fmt.Errorf("the router is gone")
+			}
+			if has := rt.ExtNetworkID != ""; has != want {
+				return fmt.Errorf("gateway on the platform = %t, want %t", has, want)
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      withoutGateway,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`external_network_id is required when a router is created`),
+			},
+			{
+				Config: withGateway,
+				Check:  gatewayOnPlatform(true),
+			},
+			{
+				Config: withoutGateway,
+				Check: resource.ComposeTestCheckFunc(
+					gatewayOnPlatform(false),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "external_network_id", ""),
+				),
+			},
+			{
+				Config:   withoutGateway,
+				PlanOnly: true,
+			},
+			{
+				Config: withGateway,
+				Check: resource.ComposeTestCheckFunc(
+					gatewayOnPlatform(true),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "external_network_id", "net-external"),
+					resource.TestCheckResourceAttr("dtcloud_router.test", "enable_snat", "true"),
+				),
 			},
 		},
 	})

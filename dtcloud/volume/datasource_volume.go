@@ -10,11 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudVolume looks up one volume by id.
-//
-// For volumes this configuration does not own — attaching an existing disk to a
-// new VM, say. As a resource, a later destroy would take the volume and its
-// snapshots with it.
+// DataSourceDtcloudVolume looks up a volume by id, for volumes this
+// configuration does not own.
 func DataSourceDtcloudVolume() *schema.Resource {
 	return &schema.Resource{
 		Description: "Looks up one volume by id.",

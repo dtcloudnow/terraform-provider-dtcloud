@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // checkTerraformOwnedGone asserts everything this provider created is gone.
@@ -51,9 +51,9 @@ data "dtcloud_storage_policies" "all" {}
 `, name, size, policy, description)
 }
 
-// TestAccDtcloudVolume_lifecycle drives create → read → re-plan → in-place
+// TestOfflineDtcloudVolume_lifecycle drives create → read → re-plan → in-place
 // rename, grow and retype → import → destroy.
-func TestAccDtcloudVolume_lifecycle(t *testing.T) {
+func TestOfflineDtcloudVolume_lifecycle(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -184,9 +184,9 @@ func TestAccDtcloudVolume_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVolume_fromImage covers the bootable path: a different create
+// TestOfflineDtcloudVolume_fromImage covers the bootable path: a different create
 // status, a string "true" to turn into a bool, and the image metadata block.
-func TestAccDtcloudVolume_fromImage(t *testing.T) {
+func TestOfflineDtcloudVolume_fromImage(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -234,9 +234,9 @@ resource "dtcloud_volume" "boot" {
 	})
 }
 
-// TestAccDtcloudVolume_clone pins the second create shape: clone answers with
+// TestOfflineDtcloudVolume_clone pins the second create shape: clone answers with
 // the raw volume keyed `id` where create answers with `volumeId`.
-func TestAccDtcloudVolume_clone(t *testing.T) {
+func TestOfflineDtcloudVolume_clone(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -283,7 +283,7 @@ resource "dtcloud_volume" "copy" {
 	})
 }
 
-// The VM a volume gets attached to in TestAccDtcloudVolume_attached. It exists
+// The VM a volume gets attached to in TestOfflineDtcloudVolume_attached. It exists
 // only as the identity the details endpoint reports on an attached volume.
 const (
 	attachedVMName   = "tf-acc-web-01"
@@ -318,11 +318,9 @@ data "dtcloud_volumes" "on_vm" {
 `, name, size, policy, attachedVMID)
 }
 
-// TestAccDtcloudVolume_attached covers the half of this package that only
-// applies to an attached volume, including volumeSettled treating `in-use` as a
-// resting state — growing a disk in use is the ordinary production case, and it
-// never passes through `available`. No VM is created; see attachTo().
-func TestAccDtcloudVolume_attached(t *testing.T) {
+// TestOfflineDtcloudVolume_attached covers the attached case, including
+// `in-use` as a resting state: growing a disk in use never passes `available`.
+func TestOfflineDtcloudVolume_attached(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -410,9 +408,9 @@ func TestAccDtcloudVolume_attached(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVolume_snapshots reads the snapshots of a volume Terraform does
+// TestOfflineDtcloudVolume_snapshots reads the snapshots of a volume Terraform does
 // not own: seeing what a cascade delete would take with it.
-func TestAccDtcloudVolume_snapshots(t *testing.T) {
+func TestOfflineDtcloudVolume_snapshots(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -443,9 +441,9 @@ data "dtcloud_volume_snapshots" "seen" {
 	})
 }
 
-// TestAccDtcloudVolume_shrinkRejected pins the rule that costs data if it is got
+// TestOfflineDtcloudVolume_shrinkRejected pins the rule that costs data if it is got
 // wrong: the alternative to a plan-time error is a ForceNew that destroys it.
-func TestAccDtcloudVolume_shrinkRejected(t *testing.T) {
+func TestOfflineDtcloudVolume_shrinkRejected(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -465,10 +463,10 @@ func TestAccDtcloudVolume_shrinkRejected(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudVolume_shrinkRuleDoesNotBlockDestroy pins the other half of the
+// TestOfflineDtcloudVolume_shrinkRuleDoesNotBlockDestroy pins the other half of the
 // grow-only rule: reject a shrink, and stay out of the way of a destroy. A disk
 // grown outside Terraform makes every plan look like a shrink, teardown too.
-func TestAccDtcloudVolume_shrinkRuleDoesNotBlockDestroy(t *testing.T) {
+func TestOfflineDtcloudVolume_shrinkRuleDoesNotBlockDestroy(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -506,9 +504,9 @@ resource "dtcloud_volume" "oob" {
 	})
 }
 
-// TestAccDtcloudVolume_validation covers the rules worth catching during plan
+// TestOfflineDtcloudVolume_validation covers the rules worth catching during plan
 // rather than part-way through an apply.
-func TestAccDtcloudVolume_validation(t *testing.T) {
+func TestOfflineDtcloudVolume_validation(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -578,10 +576,10 @@ resource "dtcloud_volume" "bad" {
 	})
 }
 
-// TestAccDtcloudVolume_fromSnapshot covers the third create path: the restore
+// TestOfflineDtcloudVolume_fromSnapshot covers the third create path: the restore
 // goes to the snapshot service and answers with the raw volume keyed `id`. The
 // counters prove where the request went.
-func TestAccDtcloudVolume_fromSnapshot(t *testing.T) {
+func TestOfflineDtcloudVolume_fromSnapshot(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -630,9 +628,9 @@ resource "dtcloud_volume" "restored" {
 	})
 }
 
-// TestAccDtcloudVolume_sourcesAreMutuallyExclusive pins the ConflictsWith wiring
+// TestOfflineDtcloudVolume_sourcesAreMutuallyExclusive pins the ConflictsWith wiring
 // on all three create-time sources.
-func TestAccDtcloudVolume_sourcesAreMutuallyExclusive(t *testing.T) {
+func TestOfflineDtcloudVolume_sourcesAreMutuallyExclusive(t *testing.T) {
 	api := newFakeVolumeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()

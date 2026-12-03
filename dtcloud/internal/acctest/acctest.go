@@ -1,10 +1,9 @@
-// Package acctest holds the shared scaffolding for the provider's acceptance
-// tests: the provider factories, the standard provider block and the helpers the
-// fake API servers are built from.
+// Package acctest holds the shared test scaffolding: provider factories, the
+// provider block and fake-API helpers for the TestOffline* suites, and, in
+// acceptance.go and checks.go, what the real-API TestAcc* tests need.
 //
-// It exists to break an import cycle. A test needs dtcloud.Provider(), but
-// dtcloud imports every service package, so the service tests live in external
-// test packages and reach the provider through here.
+// It breaks an import cycle: dtcloud imports every service package, so service
+// tests live in external test packages and reach the provider through here.
 package acctest
 
 import (

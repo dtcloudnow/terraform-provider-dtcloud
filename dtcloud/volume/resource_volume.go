@@ -16,14 +16,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudVolume manages a block storage volume.
-//
-// In place: `name`, `description`, `size` (grow only) and `storage_policy`.
-// ForceNew: `image_id`, `source_volume_id` and `source_snapshot_id`, which seed
-// the contents at create time and cannot re-seed an existing volume.
-//
-// Shrinking is refused rather than made ForceNew, which would destroy the data
-// to satisfy the plan.
+// ResourceDtcloudVolume manages a block storage volume. name, description,
+// size (grow only) and storage_policy change in place; the content sources are
+// ForceNew. Shrinking is refused rather than forcing a replacement that would
+// destroy the data.
 func ResourceDtcloudVolume() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a block storage volume.",
@@ -158,14 +154,11 @@ func ResourceDtcloudVolume() *schema.Resource {
 	}
 }
 
-// createdVolumeID reads the new volume's id out of a create, clone or restore
-// response. The three answer with different shapes:
+// createdVolumeID reads the new id from a create, clone or restore response:
 //
-//	create   ->  a built response, keyed `volumeId`
-//	clone    ->  the raw volume object, keyed `id`
-//	restore  ->  the raw volume object, keyed `id`
-//
-// The typed value is used when present, the raw body as a fallback.
+//	create   ->  built response, keyed `volumeId`
+//	clone    ->  raw volume object, keyed `id`
+//	restore  ->  raw volume object, keyed `id`
 func createdVolumeID(typed string, body string) (string, error) {
 	if typed != "" {
 		return typed, nil
@@ -356,10 +349,8 @@ func resourceDtcloudVolumeUpdate(ctx context.Context, d *schema.ResourceData, me
 func resourceDtcloudVolumeDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 
-	// The platform refuses to delete an `in-use` volume, and its refusal lists
-	// several conditions without saying which applied, so reading the volume first
-	// turns that into a message naming the machine. Detaching is not done here:
-	// this resource does not own the attachment.
+	// The platform refuses to delete an `in-use` volume without saying why, so the
+	// volume is read first to name the machine. This resource does not detach.
 	details, _, err := client.Volume.GetVolumeDetails(ctx, d.Id(), nil)
 	if err != nil {
 		if dterr.IsNotFound(err) {

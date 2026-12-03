@@ -1,0 +1,64 @@
+- en: |-
+    Creates an access key for an object storage (S3) service, for an application to reach its buckets with.
+  tr: |-
+    Bir uygulamanın bucket'lara erişmesi için bir nesne depolama (S3) hizmetinde erişim anahtarı oluşturur.
+- en: |-
+    Hand the key to the application, for example as a Kubernetes secret.
+  tr: |-
+    Anahtarı uygulamaya verin, örneğin bir Kubernetes secret'ı olarak.
+- en: |-
+    The access key id.
+  tr: |-
+    Erişim anahtarı kimliği.
+- en: |-
+    Address of the service's object storage, for the application using the key.
+  tr: |-
+    Hizmetin nesne depolama adresi; anahtarı kullanan uygulama için.
+- en: |-
+    The secret key. The service shows it only when the key is created, so it is kept in the state: keep the state private.
+  tr: |-
+    Gizli anahtar. Hizmet onu yalnızca anahtar oluşturulurken gösterir, bu yüzden state'te tutulur: state'i gizli tutun.
+- en: |-
+    **The secret is kept in the state.** The service shows it once, when the key is created, so the state is the only place it can be read again. Keep the state private.
+  tr: |-
+    **Gizli anahtar state'te tutulur.** Hizmet onu yalnızca anahtar oluşturulurken bir kez gösterir; bu yüzden yeniden okunabileceği tek yer state'tir. State'i gizli tutun.
+- en: |-
+    **Changing `service_id` creates a new key** and revokes the old one.
+  tr: |-
+    **`service_id` değiştirmek yeni bir anahtar oluşturur** ve eskisini iptal eder.
+- en: |-
+    `create` defaults to 5 minutes, which includes waiting until the storage accepts the new key, and `delete` to 5.
+  tr: |-
+    `create` varsayılan olarak 5 dakikadır ve depolamanın yeni anahtarı kabul etmesini beklemeyi de içerir; `delete` de 5 dakikadır.
+- en: |-
+    **Not for the provider's own `s3` settings.** A provider block is configured before any resource is created, so a key made here cannot sign this configuration's bucket requests. Generate that key on the S3 product's Authentication Info tab under My Products.
+  tr: |-
+    **Provider'ın kendi `s3` ayarları için değildir.** Bir provider bloğu her kaynaktan önce yapılandırılır; bu yüzden burada oluşturulan bir anahtar bu konfigürasyonun bucket isteklerini imzalayamaz. O anahtarı My Products altındaki S3 ürününün Authentication Info sekmesinden oluşturun.
+- en: |-
+    Keys cannot be imported: the secret is only shown when a key is created. Create a new key here and revoke the old one on the S3 product's Authentication Info tab.
+  tr: |-
+    Anahtarlar import edilemez: gizli anahtar yalnızca anahtar oluşturulurken gösterilir. Burada yeni bir anahtar oluşturun ve eskisini S3 ürününün Authentication Info sekmesinden iptal edin.
+- en: |-
+    The key is created through the DT Cloud API, so unlike the buckets it needs no `s3` settings. Deleting the resource revokes that key and no other.
+  tr: |-
+    Anahtar DT Cloud API'si üzerinden oluşturulur; bu yüzden bucket'ların aksine `s3` ayarlarına ihtiyaç duymaz. Kaynağı silmek yalnızca o anahtarı iptal eder.
+- en: |-
+    A key for the log collector, revoked when the resource is removed. 5450 is the S3 product's Product ID under My Products.
+  tr: |-
+    Log toplayıcı için bir anahtar; kaynak kaldırıldığında iptal edilir. 5450, My Products altındaki S3 ürününün Product ID değeridir.
+- en: |-
+    Product ID of the S3 product the key belongs to, as the My Products list in the console shows it.
+  tr: |-
+    Anahtarın ait olduğu S3 ürününün Product ID değeri; konsoldaki My Products listesinde gösterildiği gibi.
+- en: |-
+    **Two keys per product.** Terraform's own key is one of them, which leaves one for an application. A create past the limit fails; delete a key on the product's Authentication Info tab first.
+  tr: |-
+    **Ürün başına iki anahtar.** Terraform'un kendi anahtarı bunlardan biridir; bu da bir uygulama için bir anahtar bırakır. Sınırı aşan bir oluşturma başarısız olur; önce ürünün Authentication Info sekmesinden bir anahtar silin.
+- en: |-
+    **Every key reaches every bucket of the product.** Keys belong to the product, not to a bucket, so a key cannot be limited to one bucket. Data that must be kept apart belongs on a separate S3 product.
+  tr: |-
+    **Her anahtar ürünün bütün bucket'larına erişir.** Anahtarlar bir bucket'a değil ürüne aittir; bu yüzden bir anahtar tek bir bucket'la sınırlandırılamaz. Birbirinden ayrı tutulması gereken veriler ayrı bir S3 ürününe aittir.
+- en: |-
+    **A key revoked in the console is created again** by the next apply. It is checked by using it, as the API's list of keys is not complete.
+  tr: |-
+    **Konsoldan iptal edilen bir anahtar** bir sonraki apply ile **yeniden oluşturulur**. API'nin anahtar listesi eksiksiz olmadığı için anahtar, kullanılarak kontrol edilir.

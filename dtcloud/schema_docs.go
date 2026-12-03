@@ -6,10 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// forceNewNote is appended to the description of every argument that forces
-// replacement. The schema Terraform exports -- which is what the documentation
-// is generated from -- does not say which arguments are ForceNew, so without
-// this the docs could only mention it where someone remembered to write it.
+// forceNewNote is appended to every argument that forces replacement, since
+// the exported schema the docs are generated from does not say so.
 const forceNewNote = "Changing this forces a new resource to be created."
 
 // annotateForceNew walks every resource schema, nested blocks included, and

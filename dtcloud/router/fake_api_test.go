@@ -60,6 +60,7 @@ type fakeRouter struct {
 	nameDelay      int
 	pendingNetwork string
 	pendingSnat    bool
+	pendingSubnet  string
 	gatewayDelay   int
 	pendingStatus  string
 	statusDelay    int
@@ -100,6 +101,7 @@ func (r *fakeRouter) tick() {
 		if r.gatewayDelay == 0 {
 			r.ExtNetworkID = r.pendingNetwork
 			r.ExtEnableSnat = r.pendingSnat
+			r.ExtSubnetID = r.pendingSubnet
 		}
 	}
 	if r.routesDelay > 0 {
@@ -124,10 +126,8 @@ type fakeNetwork struct {
 	Cidr     string
 }
 
-// notFound writes the shape these routes send for a missing object: the network
-// layer's own error, with no numeric status code anywhere in the body. The
-// classification therefore rests on the message text — see
-// TestRouterNotFoundIsClassified.
+// notFound writes the shape these routes use for a missing object: no numeric
+// code, so classification rests on the text (see TestRouterNotFoundIsClassified).
 func notFound(w http.ResponseWriter, kind, message string) {
 	acctest.WriteJSON(w, http.StatusNotFound, map[string]any{
 		"error": map[string]any{
@@ -247,6 +247,7 @@ type fakeRouterAPI struct {
 	detaches      int
 	routeAdds     int
 	routeRemovals int
+	routeUpdates  int
 }
 
 func newFakeRouterAPI() *fakeRouterAPI {
@@ -305,11 +306,7 @@ func (f *fakeRouterAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPut && len(seg) == 2 && seg[1] == "removeroutes":
 		f.removeStaticRoute(w, r, seg[0])
 	case r.Method == http.MethodPut && len(seg) == 3 && seg[1] == "routes" && seg[2] == "update":
-		// The provider must never call this. The endpoint answers 200 having
-		// changed nothing when the route it was given is not there, so a resource
-		// built on it would report success and drift for ever. The panic keeps it
-		// unreachable.
-		panic("the provider called PUT /routes/update, which silently succeeds without changing anything")
+		f.updateStaticRoute(w, r, seg[0])
 	case r.Method == http.MethodDelete && len(seg) == 1:
 		f.delete(w, seg[0])
 	default:
@@ -495,7 +492,11 @@ func (f *fakeRouterAPI) update(w http.ResponseWriter, r *http.Request, id string
 		rt.nameDelay = settleReads
 	}
 
-	if raw, ok := body["external_gateway_info"]; ok {
+	if raw, ok := body["external_gateway_info"]; ok && raw == nil {
+		// The update route allows null, which detaches the gateway.
+		rt.pendingNetwork, rt.pendingSnat, rt.pendingSubnet = "", false, ""
+		rt.gatewayDelay = settleReads
+	} else if ok {
 		gateway, ok := raw.(map[string]any)
 		if !ok {
 			validationError(w, "'external_gateway_info' must be an object")
@@ -523,6 +524,7 @@ func (f *fakeRouterAPI) update(w http.ResponseWriter, r *http.Request, id string
 		}
 		rt.pendingNetwork = networkID
 		rt.pendingSnat = snat
+		rt.pendingSubnet = f.networks[networkID].SubnetID
 		rt.gatewayDelay = settleReads
 	}
 
@@ -664,6 +666,28 @@ func (f *fakeRouterAPI) detachInterface(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
+	// A port the router does not have is refused, not ignored. Observed live: it
+	// is what a destroy from stale state meets after a detach outside Terraform.
+	attached := false
+	for _, iface := range rt.Interfaces {
+		if iface.PortID == portID {
+			attached = true
+		}
+	}
+	if !attached {
+		acctest.WriteJSON(w, http.StatusNotFound, map[string]any{
+			"error": map[string]any{
+				"NeutronError": map[string]any{
+					"type":    "RouterInterfaceNotFound",
+					"message": fmt.Sprintf("Router %s does not have an interface with id %s", rt.ID, portID),
+					"detail":  "",
+				},
+			},
+			"code": "SERVER_ERROR",
+		})
+		return
+	}
+
 	// An interface a static route points through cannot be detached. Observed
 	// live, and the reason a router's routes have to go before its interfaces.
 	for _, iface := range rt.Interfaces {
@@ -753,6 +777,38 @@ func readRouteBody(w http.ResponseWriter, r *http.Request) (fakeRoute, bool) {
 		return fakeRoute{}, false
 	}
 	return fakeRoute{Destination: destination, NextHop: nexthop}, true
+}
+
+// updateStaticRoute replaces one route with another. Like the API it answers 200
+// having changed nothing when the route it is given is not there, which is why
+// the provider confirms the route before and after.
+func (f *fakeRouterAPI) updateStaticRoute(w http.ResponseWriter, r *http.Request, id string) {
+	rt := f.get(w, id)
+	if rt == nil {
+		return
+	}
+	var body struct {
+		Destination    string `json:"destination"`
+		Nexthop        string `json:"nexthop"`
+		NewDestination string `json:"newDestination"`
+		NewNextHop     string `json:"newNextHop"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Destination == "" || body.Nexthop == "" ||
+		body.NewDestination == "" || body.NewNextHop == "" {
+		validationError(w, "'destination', 'nexthop', 'newDestination' and 'newNextHop' are required")
+		return
+	}
+	f.routeUpdates++
+	next := append([]fakeRoute{}, rt.Routes...)
+	for i, route := range next {
+		if route.Destination == body.Destination && route.NextHop == body.Nexthop {
+			next[i] = fakeRoute{Destination: body.NewDestination, NextHop: body.NewNextHop}
+			rt.pendingRoutes = next
+			rt.routesDelay = settleReads
+			break
+		}
+	}
+	acctest.WriteJSON(w, http.StatusOK, f.render(rt))
 }
 
 func (f *fakeRouterAPI) addStaticRoute(w http.ResponseWriter, r *http.Request, id string) {

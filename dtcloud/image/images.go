@@ -1,12 +1,8 @@
-// Package image implements the dtcloud_image resource and its data sources.
-//
-// An image is made by capturing a volume, not by uploading a file: the upload
-// endpoint answers 403 for customer accounts, so a volume is the only source.
-//
-// Four API behaviours shape it: the capture answers 200 with an empty body, so
-// the new id is found by diffing the image list; the volume must be `available`
-// and is held for the duration; only name, os_distro, min_disk and visibility
-// change in place; and sizes are reported as strings.
+// Package image implements dtcloud_image and its data sources. Images are
+// captured from volumes (file upload is not available to customers). The
+// capture answers with no id, so the new image is found by diffing the list;
+// the volume must be `available`; only name, os_distro, min_disk and visibility
+// change in place.
 package image
 
 import (
@@ -63,7 +59,7 @@ func imageIDs(ctx context.Context, client *dtgo.Client) (map[string]bool, error)
 func findCapturedImage(ctx context.Context, client *dtgo.Client, name string, before map[string]bool, timeout time.Duration) (string, error) {
 	var found string
 
-	err := retry.RetryContext(ctx, timeout, func() *retry.RetryError {
+	err := wait.Retry(ctx, timeout, func() *retry.RetryError {
 		list, _, err := client.Image.ListImages(ctx, nil)
 		if err != nil {
 			return retry.NonRetryableError(err)
@@ -99,7 +95,7 @@ func findCapturedImage(ctx context.Context, client *dtgo.Client, name string, be
 // waitForVolumeAvailable blocks until the volume can be captured. One busy with
 // another capture is refused outright rather than queued.
 func waitForVolumeAvailable(ctx context.Context, client *dtgo.Client, volumeID string, timeout time.Duration) error {
-	return retry.RetryContext(ctx, timeout, func() *retry.RetryError {
+	return wait.Retry(ctx, timeout, func() *retry.RetryError {
 		details, _, err := client.Volume.GetVolumeDetails(ctx, volumeID, nil)
 		if err != nil {
 			return retry.NonRetryableError(err)
@@ -169,7 +165,7 @@ func waitForImage(ctx context.Context, client *dtgo.Client, id string, timeout t
 		// accepted and the image leaving its resting status cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -201,7 +197,7 @@ func waitForImageGone(ctx context.Context, client *dtgo.Client, id string, timeo
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 

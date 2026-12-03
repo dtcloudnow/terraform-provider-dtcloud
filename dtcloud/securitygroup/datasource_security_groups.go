@@ -11,10 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// DataSourceDtcloudSecurityGroups lists the security groups visible to the
-// caller: id, name and description only. The `name` filter is applied here,
-// since the route takes no query parameters. Use the singular data source for
-// rules.
+// DataSourceDtcloudSecurityGroups lists the visible groups (id, name,
+// description); the name filter is applied here. Use the singular data source
+// for rules.
 func DataSourceDtcloudSecurityGroups() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists the security groups visible to the caller.",

@@ -103,10 +103,6 @@
   tr: |-
     GB cinsinden boyut (1-8192). Yerinde artırılabilir; azaltma desteklenmez.
 - en: |-
-    Storage policy / volume type the disk is created on. Can be changed in place.
-  tr: |-
-    Diskin oluşturulduğu depolama politikası / disk tipi. Yerinde değiştirilebilir.
-- en: |-
     ID of the source image, volume or backup. Omitted for blank devices.
   tr: |-
     Kaynak imajın, diskin ya da yedeğin kimliği. Boş cihazlar için verilmez.
@@ -175,10 +171,6 @@
   tr: |-
     **`port_security_enabled`'ın varsayılanı yoktur.** Ayarlanmazsa gönderilmez ve ağ karar verir. Aynı blokta `security_groups` ayarlıyken `false` olamaz.
 - en: |-
-    **Extra disks are matched by size and storage policy.** Beyond the boot disk the platform reports no order, so a `block_device` change is refused when two attached volumes look the same. Manage such disks with `dtcloud_vm_volume_attachment`.
-  tr: |-
-    **Ek diskler boyuta ve depolama politikasına göre eşleştirilir.** Önyükleme diskinin dışında platform bir sıra bildirmez; bu yüzden bağlı iki disk aynı göründüğünde bir `block_device` değişikliği reddedilir. Bu tür diskleri `dtcloud_vm_volume_attachment` ile yönetin.
-- en: |-
     **What drift Terraform can see.** `name`, `flavor_id`, `state`, `key_name`, `enable_hot_plug`, the `network` blocks and the size, storage policy and delete-on-termination setting of each `block_device` are read back. `user_data`, `script` and `is_gpu_image` are not reported by any endpoint, so a change made to them outside Terraform stays invisible.
   tr: |-
     **Terraform hangi sapmayı görebilir.** `name`, `flavor_id`, `state`, `key_name`, `enable_hot_plug`, `network` blokları ve her `block_device`'ın boyutu, depolama politikası ve makineyle birlikte silinme ayarı geri okunur. `user_data`, `script` ve `is_gpu_image` hiçbir uç nokta tarafından bildirilmez, bu yüzden Terraform dışında bunlarda yapılan bir değişiklik görünmez kalır.
@@ -242,3 +234,31 @@
     **Import a machine before attaching extra interfaces to it.** An import has no blocks to match against, so every interface the machine has becomes a `network` block. If some of them belong to `dtcloud_vm_network_interface` resources, the configuration declares fewer blocks than were imported, and the first plan proposes to replace the machine.
   tr: |-
     **Bir makineye ek arayüz bağlamadan önce onu içe aktarın.** İçe aktarmanın eşleştireceği bloklar yoktur, bu yüzden makinenin sahip olduğu her arayüz bir `network` bloğu olur. Bunlardan bazıları `dtcloud_vm_network_interface` kaynaklarına aitse yapılandırma içe aktarılandan daha az blok tanımlar ve ilk plan makineyi yeniden oluşturmayı önerir.
+- en: |-
+    Storage policy / volume type the disk is created on. Required unless source_type is `volume`, where the existing volume keeps its own. Can be changed in place.
+  tr: |-
+    Diskin oluşturulduğu depolama politikası / volume tipi. source_type `volume` değilse zorunludur; `volume` ise mevcut volume kendi tipini korur. Yerinde değiştirilebilir.
+- en: |-
+    **Booting from an existing volume.** With `source_type = "volume"`, `uuid` is the volume and `volume_type` is left out: the volume already has one, and the platform refuses it in the request. Set `delete_on_termination = false` to keep the volume when the machine goes.
+  tr: |-
+    **Var olan bir volume'dan boot.** `source_type = "volume"` olduğunda `uuid` volume'dur ve `volume_type` yazılmaz: volume'un zaten bir tipi vardır ve platform istekte bunu reddeder. Makine silindiğinde volume'u korumak için `delete_on_termination = false` verin.
+- en: |-
+    **Credentials.** One of `key_name`, `user_data` or `script` is required, since nothing else puts a way in onto the guest. An install from an ISO — a `block_device` with `device_type = "cdrom"` — is the exception: the installer runs on the console.
+  tr: |-
+    **Kimlik bilgileri.** `key_name`, `user_data` ya da `script`'ten biri zorunludur; misafire giriş yolu koyan başka bir şey yoktur. ISO'dan kurulum — `device_type = "cdrom"` olan bir `block_device` — istisnadır: kurulum konsolda çalışır.
+- en: |-
+    **A delete waits for the machine to settle.** A machine in the middle of a build, a reboot, a migration or a resize waiting for confirmation is not deleted until that is over; the platform treats a delete that lands mid-transition as something else.
+  tr: |-
+    **Silme, makinenin durulmasını bekler.** Kurulum, yeniden başlatma, taşıma ya da onay bekleyen bir resize ortasındaki makine, bu iş bitene kadar silinmez; platform bir geçişin ortasına düşen silme isteğini başka bir şey olarak ele alır.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    **Installing from an ISO, the disk boots first.** Give the blank disk `boot_index = 0` and the cdrom `boot_index = 1`: the empty disk has nothing to boot, so the machine starts the installer, and once the system is installed it boots from the disk. The platform does not build a machine whose cdrom has `boot_index = 0` — it ends in `ERROR` with "Exhausted all hosts available".
+  tr: |-
+    **ISO'dan kurulumda önce disk açılır.** Boş diske `boot_index = 0`, cdrom'a `boot_index = 1` verin: boş diskte açılacak bir şey olmadığı için makine kurulum programını başlatır, sistem kurulduktan sonra da diskten açılır. Platform, cdrom'u `boot_index = 0` olan bir makineyi kurmaz — makine "Exhausted all hosts available" hatasıyla `ERROR` durumunda kalır.
+- en: |-
+    **Disks are matched by size and storage policy.** The platform's order of a machine's volumes cannot be relied on — an ISO install lists its disks before its cdrom, whichever boots — so each `block_device` is matched to the one volume with its size and storage policy. Only the boot disk falls back to the first volume listed. A `block_device` change is refused when two attached volumes look the same; manage such disks with `dtcloud_vm_volume_attachment`.
+  tr: |-
+    **Diskler boyuta ve depolama politikasına göre eşleştirilir.** Platformun bir makinenin disklerini listeleme sırasına güvenilemez — ISO kurulumunda hangisi açılırsa açılsın diskler cdrom'dan önce listelenir — bu yüzden her `block_device`, boyutu ve depolama politikası kendisininkiyle aynı olan tek diskle eşleştirilir. Yalnızca önyükleme diski, eşleşme bulunamazsa listedeki ilk diske düşer. Bağlı iki disk aynı göründüğünde bir `block_device` değişikliği reddedilir; bu tür diskleri `dtcloud_vm_volume_attachment` ile yönetin.

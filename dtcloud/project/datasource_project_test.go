@@ -3,17 +3,15 @@ package project_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// fakeProjectAPI stands in for the /openstack/projects routes.
-//
-// The quota endpoint carries the region in its *path*, unlike every other call
-// in this provider, which takes it as the serverId query parameter. The fake
-// checks the path segment so a provider that forgets to pass it fails here.
+// fakeProjectAPI stands in for the project routes. The quota endpoint takes the
+// region in its path rather than as serverId, and the fake checks it.
 func fakeProjectAPI(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acctest.RequireAuth(w, r) {
@@ -54,7 +52,7 @@ func fakeProjectAPI(t *testing.T) http.Handler {
 	})
 }
 
-func TestAccDtcloudProjects(t *testing.T) {
+func TestOfflineDtcloudProjects(t *testing.T) {
 	server := httptest.NewServer(fakeProjectAPI(t))
 	defer server.Close()
 
@@ -62,7 +60,9 @@ func TestAccDtcloudProjects(t *testing.T) {
 		ProviderFactories: acctest.ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: acctest.ProviderConfig(server.URL) + `
+				// The key reaches two projects, so project_id is required; proj-2 is
+				// already selected, so nothing is switched.
+				Config: strings.Replace(acctest.ProviderConfig(server.URL), `region_id    = "1"`, "region_id    = \"1\"\n  project_id   = \"proj-2\"", 1) + `
 data "dtcloud_projects" "all" {}
 
 data "dtcloud_project_quotas" "stg" {

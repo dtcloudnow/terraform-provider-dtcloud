@@ -1,6 +1,9 @@
 package config
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -96,18 +99,15 @@ func TestMissingSettingsExplainThemselves(t *testing.T) {
 		}
 	})
 
-	// The one that used to succeed. An omitted endpoint let the SDK pick one,
-	// so a configuration with a typo'd or forgotten endpoint built resources in
-	// whichever environment that default named, reporting nothing.
-	t.Run("no endpoint", func(t *testing.T) {
-		_, _, err := (&Config{AccessKey: "a", SecretKey: "b", RegionID: "1"}).Client()
-		if err == nil {
-			t.Fatal("an empty endpoint must be refused, not filled in by the SDK")
+	t.Run("no endpoint means production", func(t *testing.T) {
+		// A file without base_url, so the machine's own file is not read.
+		path := writeConfig(t, "region_id: 1\n")
+		client, _, err := (&Config{AccessKey: "a", SecretKey: "b", ConfigFile: path}).Client()
+		if err != nil {
+			t.Fatalf("Client: %s", err)
 		}
-		for _, want := range []string{"api_endpoint", "DTCLOUD_API_URL", "base_url"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error should mention %q: %s", want, err)
-			}
+		if got := client.DTClient().BaseURL.String(); got != DefaultAPIEndpoint {
+			t.Errorf("endpoint = %q, want %q", got, DefaultAPIEndpoint)
 		}
 	})
 }
@@ -125,5 +125,29 @@ func TestValuesAreTrimmed(t *testing.T) {
 	}
 	if got := client.DTClient().BaseURL.String(); got != "https://padded.example/api/v1" {
 		t.Errorf("endpoint = %q, want it trimmed", got)
+	}
+}
+
+// TestProjectIDInTheFileIsNotRead: project_id belongs to the configuration,
+// not the machine. One left in the file must not be used -- a configuration
+// that forgot its own would silently work in another project -- but reported.
+func TestProjectIDInTheFileIsNotRead(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"lastProjectId": "p-main", "lastProject": "main",
+			"projects": []map[string]any{{"id": "p-dev", "name": "dev"}, {"id": "p-main", "name": "main"}},
+		})
+	}))
+	defer server.Close()
+
+	path := writeConfig(t, "api:\n  access_key: a\n  secret_key: s\n  base_url: "+server.URL+"\nregion_id: 1\nproject_id: p-main\n")
+	_, warnings, err := (&Config{ConfigFile: path}).Client()
+	if err == nil || !strings.Contains(err.Error(), "so project_id is required") {
+		t.Fatalf("err = %v, want project_id required: the file's value must not count", err)
+	}
+	joined := strings.Join(warnings, "\n")
+	if !strings.Contains(joined, "sets project_id, which is not read from there") || !strings.Contains(joined, `project_id = "p-main"`) {
+		t.Errorf("warnings = %q, want the file's project_id reported with where it belongs", warnings)
 	}
 }

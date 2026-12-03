@@ -50,3 +50,11 @@
     Everything is read back, `description` included, so a plan straight after an import is empty when the configuration matches the snapshot.
   tr: |-
     `description` dahil her şey geri okunur; bu yüzden yapılandırma anlık görüntüyle eşleştiğinde içe aktarmanın hemen ardından gelen plan boştur.
+- en: |-
+    Name of the snapshot's storage policy, resolved from `volume_type_id`. The `dtcloud_snapshot` resource records it once, when the snapshot is created or imported, so a later retype of the source volume does not change it. Empty if the storage-policies endpoint could not be read.
+  tr: |-
+    Snapshot'ın depolama politikasının adı, `volume_type_id`'den çözülür. `dtcloud_snapshot` kaynağı bunu snapshot oluşturulurken ya da import edilirken bir kez kaydeder; bu yüzden kaynak volume'un sonradan yeniden tiplendirilmesi onu değiştirmez. Depolama politikaları ucu okunamazsa boştur.
+- en: |-
+    ID of the snapshot's volume type. `storage_policy` is the same thing by name.
+  tr: |-
+    Snapshot'ın volume tipinin ID'si. `storage_policy` aynı şeyin adıdır.

@@ -2,6 +2,7 @@ package securitygroup
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -12,12 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudSecurityGroup manages a security group: a name and a
-// description, with its rules as dtcloud_security_group_rule resources.
-//
-// Nothing here is ForceNew — the platform refuses to destroy a group instances
-// reference, so rebuilding over a rename would deadlock. `inbound_rule` and
-// `outbound_rule` are a read-only display snapshot.
+// ResourceDtcloudSecurityGroup manages a group's name and description; rules
+// are dtcloud_security_group_rule. Nothing is ForceNew, since a group in use
+// cannot be deleted. inbound_rule and outbound_rule are a read-only snapshot.
 func ResourceDtcloudSecurityGroup() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a security group -- the set of firewall rules applied to a machine's network interfaces.",
@@ -41,10 +39,13 @@ func ResourceDtcloudSecurityGroup() *schema.Resource {
 				Description: "Name of the security group. Can be changed in place. Names are not required to be unique.",
 			},
 			"description": {
-				Type:         schema.TypeString,
-				Optional:     true,
-				ValidateFunc: validation.StringMatch(nameCharset, "description "+nameCharsetMessage),
-				Description:  "Description of the security group. Can be changed in place, and removing it clears it.",
+				Type:     schema.TypeString,
+				Optional: true,
+				ValidateFunc: validation.All(
+					validation.StringMatch(nameCharset, "description "+nameCharsetMessage),
+					validation.StringDoesNotMatch(onlySpaces, "description must not be only spaces -- the API rejects it"),
+				),
+				Description: "Description of the security group. Can be changed in place, and removing it clears it.",
 			},
 
 			"inbound_rule":  cookedRuleSchema("Inbound rules as the platform displays them. Read-only; manage rules with dtcloud_security_group_rule."),
@@ -109,13 +110,11 @@ func resourceDtcloudSecurityGroupRead(ctx context.Context, d *schema.ResourceDat
 func resourceDtcloudSecurityGroupUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 
-	// `name` goes every time: the update route marks it required. `description`
-	// is sent by pointer so clearing it reaches the API as an empty string
-	// instead of being dropped by omitempty, which would leave the old text.
-	description := d.Get("description").(string)
-	params := dtgo.UpdateSecurityGroupParams{
-		Name:        d.Get("name").(string),
-		Description: &description,
+	// name is always sent (the route requires it). description is sent when set or
+	// being cleared, so renaming a group without one never sends an empty string.
+	params := dtgo.UpdateSecurityGroupParams{Name: d.Get("name").(string)}
+	if description := d.Get("description").(string); description != "" || d.HasChange("description") {
+		params.Description = &description
 	}
 
 	if _, _, err := client.SecurityGroup.UpdateSecurityGroup(ctx, d.Id(), params, nil); err != nil {
@@ -140,3 +139,5 @@ func resourceDtcloudSecurityGroupDelete(ctx context.Context, d *schema.ResourceD
 	d.SetId("")
 	return nil
 }
+
+var onlySpaces = regexp.MustCompile(`^\s+$`)

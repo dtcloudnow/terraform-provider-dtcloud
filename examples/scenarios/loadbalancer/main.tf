@@ -6,14 +6,23 @@ terraform {
   }
 }
 
-# Credentials, region and endpoint come from the environment:
+# Credentials, region and endpoint come from the environment, or from running
+# `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_REGION_ID=1
-#   export DTCLOUD_API_URL=https://console.dt.net.tr/api/v1
+#   export DTCLOUD_API_URL=https://console.dt.net.tr/api/v1   # production; change it for another environment
+#   export DTCLOUD_REGION_ID=<region id>
 #
-# Or run `terraform-provider-dtcloud configure` once and drop them all.
-provider "dtcloud" {}
+# project_id is required when the key reaches more than one project in the
+# region; the provider's error lists them.
+variable "project_id" {
+  type    = string
+  default = null
+}
+
+provider "dtcloud" {
+  project_id = var.project_id
+}
 
 variable "network_id" {
   type        = string

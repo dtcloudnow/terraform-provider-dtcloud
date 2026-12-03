@@ -94,3 +94,7 @@
     `port_id`, `fixed_ip_address` and the read-only attributes are read back. `subnet_id` is not: the API never reports it, so an imported address has it empty. An empty value is not treated as a change, so no new address is proposed, but write it into the configuration if it matters which subnet the address came from.
   tr: |-
     `port_id`, `fixed_ip_address` ve salt okunur öznitelikler geri okunur. `subnet_id` okunmaz: API onu hiç bildirmez, bu yüzden içe aktarılan bir adreste boştur. Boş değer değişiklik sayılmaz, dolayısıyla yeni bir adres önerilmez; ancak adresin hangi alt ağdan geldiği önemliyse onu yapılandırmaya yazın.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

@@ -3,49 +3,13 @@
   tr: |-
     Bir disk imajını ve arkasındaki dosyayı yönetir.
 - en: |-
-    Creating one is two requests and a wait: the first opens an empty record, the second uploads the file, and the image is usable only once it reaches `active`. Both happen during apply, because an image with no data is a record no machine can boot from.
-  tr: |-
-    Oluşturmak iki istek ve bir bekleme demektir: ilki boş bir kayıt açar, ikincisi dosyayı yükler ve imaj ancak `active` durumuna geldiğinde kullanılabilir. İkisi de apply sırasında olur, çünkü verisi olmayan bir imaj hiçbir makinenin önyükleyemeyeceği bir kayıttır.
-- en: |-
-    Format of the file, such as `qcow2` or `iso`. The accepted values come from the platform's own configuration rather than from a list in the provider, so an unsupported one is refused by the API during apply. Not the same thing as the `type` attribute, which is a display category derived from it.
-  tr: |-
-    Dosyanın biçimi, örneğin `qcow2` ya da `iso`. Kabul edilen değerler sağlayıcıdaki bir listeden değil platformun kendi yapılandırmasından gelir; bu yüzden desteklenmeyen bir değer apply sırasında API tarafından reddedilir. Bundan türetilen bir görüntüleme kategorisi olan `type` özniteliğiyle aynı şey değildir.
-- en: |-
     Name of the image. Can be changed in place. Names are not unique on the platform, which is why `dtcloud_image` prefers a lookup by id.
   tr: |-
     İmajın adı. Yerinde değiştirilebilir. Platformda adlar benzersiz değildir; `dtcloud_image`'ın kimlikle aramayı tercih etmesinin nedeni budur.
 - en: |-
-    **What changes in place.** `name`, `os_distro`, `min_disk` and `visibility`, one request each. Everything else builds a new image, the file included: no endpoint replaces the data of an existing image.
-  tr: |-
-    **Yerinde değişenler.** Her biri için ayrı bir istekle `name`, `os_distro`, `min_disk` ve `visibility`. Dosya dahil diğer her şey yeni bir imaj oluşturur: mevcut bir imajın verisini değiştiren bir uç nokta yoktur.
-- en: |-
-    **The file is sent during apply, in full.** A large image makes for a long apply, and the `create` timeout has to cover the transfer as well as the platform's own work afterwards. The file size is declared before the transfer starts, so an image too large for the platform is refused before anything is sent.
-  tr: |-
-    **Dosya apply sırasında eksiksiz gönderilir.** Büyük bir imaj uzun bir apply demektir ve `create` zaman aşımı, platformun sonrasındaki işinin yanı sıra aktarımı da kapsamalıdır. Dosya boyutu aktarım başlamadan bildirilir; bu yüzden platform için fazla büyük bir imaj daha hiçbir şey gönderilmeden reddedilir.
-- en: |-
-    **A failed upload leaves nothing behind.** The platform deletes an image whose upload fails. There is no half-built record to clean up, and the next apply creates the image again.
-  tr: |-
-    **Başarısız bir yükleme geride bir şey bırakmaz.** Platform, yüklemesi başarısız olan imajı siler. Temizlenecek yarım bir kayıt kalmaz ve sonraki apply imajı yeniden oluşturur.
-- en: |-
-    **Write-only arguments.** `min_ram` and `tags` are accepted when the image is created and reported by no endpoint, so they cannot drift and do not survive an import. `disk_format` is not read back either: the platform reports the derived `type` instead.
-  tr: |-
-    **Yalnızca yazılabilir argümanlar.** `min_ram` ve `tags` imaj oluşturulurken kabul edilir ve hiçbir uç nokta tarafından bildirilmez; bu yüzden sapma gösteremez ve içe aktarmada korunmaz. `disk_format` da geri okunmaz: platform onun yerine türetilmiş `type` değerini bildirir.
-- en: |-
     **`protected` is deliberately not exposed.** The API accepts it when an image is created but cannot clear it afterwards, which would make the image impossible to destroy through this provider. If a destroy is refused because the image was marked protected elsewhere, the mark has to be cleared outside Terraform.
   tr: |-
     **`protected` bilerek sunulmaz.** API bunu imaj oluşturulurken kabul eder ama sonradan kaldıramaz; bu da imajı bu sağlayıcı üzerinden yok edilemez hale getirirdi. Bir destroy, imaj başka bir yerde korumalı olarak işaretlendiği için reddedilirse işaretin Terraform dışında kaldırılması gerekir.
-- en: |-
-    `create` defaults to 2 hours, `update` to 15 minutes and `delete` to 30 minutes. The `create` default covers the upload itself, which takes as long as sending the file over your connection; raise it for a large image on a slow link. Override them with a `timeouts` block:
-  tr: |-
-    `create` için varsayılan süre 2 saat, `update` için 15 dakika, `delete` için 30 dakikadır. `create` varsayılanı yüklemenin kendisini de kapsar; yükleme, dosyanın bağlantınız üzerinden gönderilmesi ne kadar sürüyorsa o kadar sürer. Yavaş bir bağlantıda büyük bir imaj için artırın. Bunları bir `timeouts` bloğuyla değiştirin:
-- en: |-
-    The file behind an image, its format, min_ram and tags are not reported by any endpoint: read the import notes before the first apply.
-  tr: |-
-    Bir imajın arkasındaki dosya, biçimi, min_ram ve tags hiçbir uç nokta tarafından bildirilmez: ilk apply'dan önce içe aktarma notlarını okuyun.
-- en: |-
-    `name`, `os_distro`, `min_disk`, `visibility` and `uefi` are read back. `source_file`, `source_file_hash`, `disk_format`, `min_ram` and `tags` are not reported by any endpoint, so they are empty after an import. All five force a new image, so the first plan proposes to rebuild it even when the configuration matches what was uploaded. To keep the imported image, ignore them:
-  tr: |-
-    `name`, `os_distro`, `min_disk`, `visibility` ve `uefi` geri okunur. `source_file`, `source_file_hash`, `disk_format`, `min_ram` ve `tags` hiçbir uç nokta tarafından bildirilmez, bu yüzden içe aktarmadan sonra boştur. Beşi de değiştirilince yeni bir imaj gerektirir; bu yüzden yapılandırma yüklenenle eşleşse bile ilk plan imajı yeniden oluşturmayı önerir. İçe aktarılan imajı korumak için bunları yok sayın:
 - en: |-
     Volume to capture. Its contents at the moment of the call become the image; later writes to the volume do not reach it. The volume survives, and the image outlives it. There is no endpoint that replaces the data of an existing image, so pointing this at another volume builds a new one.
   tr: |-
@@ -78,3 +42,59 @@
     Whether the image boots with UEFI firmware. Inherited from the source volume; there is no endpoint that sets it.
   tr: |-
     İmajın UEFI donanım yazılımıyla önyüklenip yüklenmeyeceği. Kaynak diskten devralınır; bunu ayarlayan bir uç nokta yoktur.
+- en: |-
+    An image is taken from a disk that already exists on the platform: a volume, captured as it is at that moment, or a snapshot, which the platform turns into an image on its own. Either way nothing is uploaded from your machine, and the image is usable only once it reaches `active`.
+  tr: |-
+    İmaj, platformda zaten var olan bir diskten alınır: o anki haliyle yakalanan bir volume ya da platformun kendisinin imaja dönüştürdüğü bir snapshot. Her iki durumda da makinenizden hiçbir şey yüklenmez ve imaj ancak `active` durumuna geldiğinde kullanılabilir.
+- en: |-
+    From a volume: its contents at the moment of the call become the image.
+  tr: |-
+    Volume'dan: çağrı anındaki içeriği imaj olur.
+- en: |-
+    From a snapshot: the platform chooses the format itself.
+  tr: |-
+    Snapshot'tan: formatı platformun kendisi seçer.
+- en: |-
+    Format of the file, such as `qcow2` or `iso`. Required with `source_volume_id`, not accepted with `source_snapshot_id`. The accepted values come from the platform's own configuration rather than from a list in the provider, so an unsupported one is refused by the API during apply. Not the same thing as the `type` attribute, which is a display category derived from it.
+  tr: |-
+    Dosyanın formatı, örneğin `qcow2` ya da `iso`. `source_volume_id` ile zorunludur, `source_snapshot_id` ile kabul edilmez. Kabul edilen değerler provider'daki bir listeden değil platformun kendi yapılandırmasından gelir; desteklenmeyen bir değer apply sırasında API tarafından reddedilir. Bundan türetilen bir görüntüleme kategorisi olan `type` özniteliğiyle aynı şey değildir.
+- en: |-
+    Snapshot to build the image from, instead of a volume. The platform chooses the file format itself, so `disk_format` and `container_format` are not accepted alongside it. Changing this builds a new image.
+  tr: |-
+    İmajın volume yerine oluşturulacağı snapshot. Dosya formatını platformun kendisi seçer; bu yüzden yanında `disk_format` ve `container_format` kabul edilmez. Değiştirilirse yeni bir imaj oluşturulur.
+- en: |-
+    **What changes in place.** `name`, `os_distro`, `min_disk` and `visibility`, one request each. Everything else builds a new image: no endpoint replaces the data of an existing image.
+  tr: |-
+    **Yerinde değişenler.** `name`, `os_distro`, `min_disk` ve `visibility`; her biri ayrı bir istekle. Diğer her şey yeni bir imaj oluşturur: var olan bir imajın verisini değiştiren bir uç nokta yoktur.
+- en: |-
+    **The capture names nothing.** Neither source reports the image it made, so the provider records the images that exist before the request and takes the new one with the configured name. Two images with the same name created at once cannot be told apart.
+  tr: |-
+    **Yakalama işlemi oluşturduğu imajı bildirmez.** İki kaynak da yaptığı imajı döndürmediği için provider istekten önce var olan imajları kaydeder ve yapılandırılan adla yeni beliren imajı alır. Aynı anda aynı adla oluşturulan iki imaj birbirinden ayırt edilemez.
+- en: |-
+    **A snapshot's image is shaped by the platform.** It chooses the format and makes the image private; `disk_format` and `container_format` are refused alongside `source_snapshot_id`, and the configured `visibility`, `os_distro` and `min_disk` are applied once the image is active.
+  tr: |-
+    **Snapshot'tan gelen imajı platform biçimlendirir.** Formatı o seçer ve imajı private yapar; `source_snapshot_id` ile birlikte `disk_format` ve `container_format` reddedilir, yapılandırılan `visibility`, `os_distro` ve `min_disk` ise imaj active olduktan sonra uygulanır.
+- en: |-
+    **`os_distro` is inherited, or absent.** A capture copies it from the source volume. An image taken from a blank volume, or from a snapshot of one, has none until one is set.
+  tr: |-
+    **`os_distro` ya miras gelir ya da hiç yoktur.** Yakalama işlemi onu kaynak volume'dan kopyalar. Boş bir volume'dan ya da böyle bir volume'un snapshot'ından alınan imajda, biri atanana kadar bu özellik yoktur.
+- en: |-
+    **Write-only arguments.** The source, `disk_format` and `container_format` are reported by no endpoint, so they cannot drift and do not survive an import. The platform reports the derived `type` instead of `disk_format`.
+  tr: |-
+    **Yalnızca yazılan argümanlar.** Kaynak, `disk_format` ve `container_format` hiçbir uç nokta tarafından bildirilmez; bu yüzden sapma gösteremezler ve import'tan sonra korunmazlar. Platform `disk_format` yerine ondan türetilen `type` değerini bildirir.
+- en: |-
+    `create` defaults to 2 hours, `update` to 15 minutes and `delete` to 30 minutes. The `create` default covers the platform copying the disk into the image, which scales with its size. Override them with a `timeouts` block:
+  tr: |-
+    `create` varsayılan olarak 2 saat, `update` 15 dakika ve `delete` 30 dakikadır. `create` süresi, platformun diski imaja kopyalamasını da kapsar ve bu süre diskin boyutuyla artar. Bunları bir `timeouts` bloğuyla değiştirebilirsiniz:
+- en: |-
+    The source and the formats are not reported by any endpoint: read the import notes before the first apply.
+  tr: |-
+    Kaynak ve formatlar hiçbir uç nokta tarafından bildirilmez: ilk apply'dan önce import notlarını okuyun.
+- en: |-
+    `name`, `os_distro`, `min_disk`, `visibility` and `uefi` are read back. `source_volume_id`, `source_snapshot_id`, `disk_format` and `container_format` are not reported by any endpoint, so they are empty after an import. They force a new image, so the first plan proposes to rebuild it even when the configuration matches. To keep the imported image, ignore them:
+  tr: |-
+    `name`, `os_distro`, `min_disk`, `visibility` ve `uefi` geri okunur. `source_volume_id`, `source_snapshot_id`, `disk_format` ve `container_format` hiçbir uç nokta tarafından bildirilmediği için import'tan sonra boştur. Bunlar yeni imaj gerektirdiğinden, yapılandırma eşleşse bile ilk plan imajı yeniden oluşturmayı önerir. Import edilen imajı korumak için bunları yok sayın:
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

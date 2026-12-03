@@ -1,3 +1,6 @@
 # Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored.
 
 office_cidr = "10.10.0.0/16"
+
+# Only when the key reaches more than one project in the region.
+# project_id = "0123456789abcdef0123456789abcdef"

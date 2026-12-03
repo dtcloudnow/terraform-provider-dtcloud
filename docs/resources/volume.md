@@ -32,7 +32,7 @@ resource "dtcloud_volume" "data" {
 resource "dtcloud_volume" "boot" {
   name           = "web-01-boot"
   size           = 40
-  storage_policy = "standard"
+  storage_policy = data.dtcloud_storage_policies.available.policies[0].name
   image_id       = var.image_id
 }
 ```
@@ -68,6 +68,7 @@ the volume's contents, or none for a blank volume.
 - `image_metadata` (List of Object) Details of the image this volume was created from. Empty for a blank volume. (see [below for nested schema](#nestedatt--image_metadata))
 - `is_detachable` (Boolean) Whether the platform will allow this volume to be detached.
 - `last_modified` (String) When the volume last changed, as reported by the platform.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `status` (String) Status reported by the platform, e.g. available or in-use.
 - `volume_type` (String) HDD, or CD-ROM when the volume holds an ISO. Derived by the platform, not the storage policy.
 

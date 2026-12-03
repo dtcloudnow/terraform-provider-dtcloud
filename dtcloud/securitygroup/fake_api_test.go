@@ -10,11 +10,9 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
 )
 
-// fakeSecurityGroupAPI stands in for the security group routes. It reproduces
-// four behaviours the API has: a 404 with no numeric code, so dterr.IsNotFound
-// falls back to the message; a 204 with an empty body on delete; an empty list
-// rather than a 404 for the rules of a missing group; and a details endpoint
-// that renders its rules for display, which is why rules are read raw.
+// fakeSecurityGroupAPI stands in for the security group routes: a 404 without a
+// numeric code, a 204 on delete, an empty rule list for a missing group, and
+// details that render rules for display (so rules are read raw).
 type fakeSecurityGroupAPI struct {
 	mu     sync.Mutex
 	groups map[string]*fakeGroup
@@ -61,7 +59,7 @@ type fakeRule struct {
 const apiCreatedAt = "2026-07-08T10:35:17Z"
 
 // fakeTenantID stands in for the project id echoed on every object.
-const fakeTenantID = "82c57cfbb429442989a5695a2a9780f3"
+const fakeTenantID = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
 
 func newFakeSecurityGroupAPI() *fakeSecurityGroupAPI {
 	return &fakeSecurityGroupAPI{
@@ -213,6 +211,10 @@ func (f *fakeSecurityGroupAPI) create(w http.ResponseWriter, r *http.Request) {
 		validationError(w, `Invalid characters in "name". HTML tags and special characters (<, >, &, ', ") are not allowed.`)
 		return
 	}
+	if body.Description != "" && strings.TrimSpace(body.Description) == "" {
+		validationError(w, "'description' must not be empty or contain only spaces")
+		return
+	}
 
 	g := &fakeGroup{ID: f.nextID("sg"), Name: body.Name, Description: body.Description}
 	f.groups[g.ID] = g
@@ -282,9 +284,8 @@ func (f *fakeSecurityGroupAPI) update(w http.ResponseWriter, r *http.Request, id
 	}
 
 	g.Name = body.Name
-	// Only a description that was actually sent is applied. dt-go sends it as a
-	// pointer, so an empty string clears the value while a nil one leaves the key
-	// out and the platform keeps what it had.
+	// The update route allows an empty description, which is how one is cleared;
+	// a description that is left out keeps what the group had.
 	if _, sent := raw["description"]; sent {
 		g.Description = body.Description
 	}

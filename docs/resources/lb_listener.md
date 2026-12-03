@@ -47,9 +47,9 @@ resource "dtcloud_lb_listener" "https" {
 - `description` (String) Free-text description.
 - `insert_headers` (Block List, Max: 1) Headers the listener injects into requests forwarded to members. (see [below for nested schema](#nestedblock--insert_headers))
 - `name` (String) Name of the listener.
-- `timeout_client_data` (Number) Client inactivity timeout in milliseconds.
-- `timeout_member_connect` (Number) Member connect timeout in milliseconds.
-- `timeout_member_data` (Number) Member inactivity timeout in milliseconds.
+- `timeout_client_data` (Number) Client inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).
+- `timeout_member_connect` (Number) Member connect timeout in milliseconds, in whole seconds (a multiple of 1000).
+- `timeout_member_data` (Number) Member inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 
 ### Read-Only
@@ -58,6 +58,7 @@ resource "dtcloud_lb_listener" "https" {
 - `id` (String) The ID of this resource.
 - `listener_id` (String) ID of the listener on its own, without the load balancer prefix.
 - `operating_status` (String) Operating status.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `provisioning_status` (String) Provisioning status.
 - `updated_at` (String) Last-update timestamp as reported by the API.
 
@@ -93,8 +94,9 @@ Optional:
 * **`protocol` and `protocol_port` are fixed at creation.** Everything else changes in place. The
   create call accepts only the protocol, the port, a name and a description, so the provider applies
   the rest in a second call right after.
-* **The three timeouts are milliseconds here.** `dtcloud_lb_balancing_pool` takes the same three in
-  seconds. The asymmetry is the API's: that endpoint converts, this one does not.
+* **The three timeouts are milliseconds here, in whole seconds.** `dtcloud_lb_balancing_pool` takes
+  the same three in seconds. The endpoint that sets them takes seconds, so a value that is not a
+  multiple of 1000 is refused during plan rather than rounded away.
 * **Left unset, the platform fills the timeouts and the connection limit in** and reports what it
   chose. They are Computed for that reason, so an omitted value does not read as a difference.
 * **`allowed_cidrs` is answered as `null` when empty.** Only a non-empty list is written to state, so

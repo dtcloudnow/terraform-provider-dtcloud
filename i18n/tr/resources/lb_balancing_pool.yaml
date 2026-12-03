@@ -1,12 +1,4 @@
 - en: |-
-    Builds a listener, its pool, a health monitor and the members in a single call. A create-only shortcut; prefer the granular resources.
-  tr: |-
-    Tek bir çağrıda bir dinleyici, havuzu, sağlık denetimi ve üyeleri kurar. Yalnızca oluşturmaya yönelik bir kısayol; ayrıntılı kaynakları tercih edin.
-- en: |-
-    The whole chain in one call: listener, pool, health monitor and members. Every argument is ForceNew -- changing one rebuilds all four objects.
-  tr: |-
-    Tüm zincir tek çağrıda: dinleyici, havuz, sağlık denetimi ve üyeler. Her argüman ForceNew'dur — birini değiştirmek dört nesneyi de yeniden kurar.
-- en: |-
     Front end
   tr: |-
     Ön uç
@@ -15,13 +7,9 @@
   tr: |-
     Arka uç
 - en: |-
-    Health monitor. `protocol` here is the probe type, not a network protocol.
+    Health monitor. `type` is the probe, not a network protocol.
   tr: |-
-    Sağlık denetimi. Buradaki `protocol` bir ağ protokolü değil, yoklama türüdür.
-- en: |-
-    **Every argument here forces a new resource.** There is no update endpoint for the chain as a unit, so changing the probe interval recreates the listener and drops the members with it. Prefer `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` and `dtcloud_lb_health_monitor` unless you specifically want the atomic shape, and never mix the two styles on one load balancer.
-  tr: |-
-    **Buradaki her argüman kaynağı yeniden kurdurur.** Zincirin bütünü için güncelleme uç noktası yoktur; bu yüzden yoklama aralığını değiştirmek dinleyiciyi yeniden oluşturur ve üyeleri de beraberinde götürür. Atomik biçimi özellikle istemiyorsanız `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` ve `dtcloud_lb_health_monitor` kullanın; aynı yük dengeleyicide iki tarzı asla karıştırmayın.
+    Sağlık denetimi. `type` yoklama türüdür, bir ağ protokolü değil.
 - en: |-
     Protocol used to reach the members.
   tr: |-
@@ -147,22 +135,42 @@
   tr: |-
     **Üç dinleyici süresi burada saniyedir**, `dtcloud_lb_listener` ise milisaniye alır. Bu asimetri API'ye aittir: bu uç nokta çevirir, dinleyici uç noktası çevirmez.
 - en: |-
-    **Left unset, the platform fills several values in** -- the timings, `url_path` and `connection_limit` -- and reports what it chose. They are Computed for that reason; without it an omitted value would disagree with the report and, being ForceNew, propose a rebuild on every plan.
-  tr: |-
-    **Verilmediğinde platform birkaç değeri doldurur** — süreler, `url_path` ve `connection_limit` — ve seçtiğini bildirir. Computed olmalarının nedeni budur; olmasaydı verilmemiş bir değer bildirimle çelişir ve ForceNew olduğu için her planda yeniden kurma önerirdi.
-- en: |-
     **`health_monitor.protocol` is the probe type**, not a network protocol.
   tr: |-
     **`health_monitor.protocol` bir ağ protokolü değil**, yoklama türüdür.
 - en: |-
-    `create` and `delete` each default to 30 minutes. There is no update.
+    Builds a listener, its pool, a health monitor and the members in a single call, and changes them in place afterwards.
   tr: |-
-    `create` ve `delete` varsayılan olarak 30'ar dakikadır. Güncelleme yoktur.
+    Tek bir çağrıda bir dinleyici, havuzu, sağlık denetimi ve üyeleri kurar; sonrasında bunları yerinde değiştirir.
 - en: |-
-    <load-balancer-id>:<balancing-pool-id>. Import one only when it declares no `member` blocks: a member's port is reported by nothing, so declared members come back empty and the first plan proposes a rebuild.
+    The whole chain in one call: listener, pool, health monitor and members. Most arguments change in place, each through the endpoint of the part it belongs to; the protocols, the ports and the probe type rebuild all four.
   tr: |-
-    <yük-dengeleyici-kimliği>:<dengeleme-havuzu-kimliği>. Bir tanesini yalnızca `member` bloğu tanımlamadığında içe aktarın: üyenin portunu hiçbir uç nokta bildirmez, bu yüzden tanımlanmış üyeler boş döner ve ilk plan yeniden kurma önerir.
+    Tüm zincir tek çağrıda: dinleyici, havuz, sağlık denetimi ve üyeler. Argümanların çoğu, ait olduğu parçanın uç noktasıyla yerinde değişir; protokoller, portlar ve yoklama türü dört nesneyi de yeniden kurar.
 - en: |-
-    `member` blocks do not survive an import: nothing reports a member's port. Import a balancing pool only when it declares no members, or accept that the first apply rebuilds it.
+    **Most arguments change in place.** There is no update endpoint for the chain as a unit, so each part is changed through its own — the listener, the pool, the health monitor and the members — the way the console does it. The protocols, the ports, the probe `type` and the TLS material force a new pool, and so does emptying `allowed_cidrs`, which the listener endpoint cannot carry. Never mix this resource with `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` and `dtcloud_lb_health_monitor` on one load balancer.
   tr: |-
-    `member` blokları içe aktarmada korunmaz: üyenin portunu hiçbir uç nokta bildirmez. Bir dengeleme havuzunu yalnızca üye tanımlamadığında içe aktarın ya da ilk apply'ın onu yeniden kuracağını kabul edin.
+    **Argümanların çoğu yerinde değişir.** Zincirin bütünü için güncelleme uç noktası yoktur; bu yüzden her parça — dinleyici, havuz, sağlık denetimi ve üyeler — konsolun yaptığı gibi kendi uç noktasıyla değiştirilir. Protokoller, portlar, yoklama `type` değeri ve TLS malzemesi yeni bir havuz gerektirir; dinleyici uç noktası boş listeyi taşıyamadığı için `allowed_cidrs`'ı boşaltmak da öyle. Bu kaynağı aynı yük dengeleyicide asla `dtcloud_lb_listener`, `dtcloud_lb_pool`, `dtcloud_lb_member` ve `dtcloud_lb_health_monitor` ile karıştırmayın.
+- en: |-
+    **Left unset, the platform fills several values in** -- the timings, `url_path` and `connection_limit` -- and reports what it chose. They are Computed for that reason; without it an omitted value would disagree with the report and read as a change on every plan.
+  tr: |-
+    **Boş bırakılırsa birkaç değeri platform doldurur** — zaman aşımları, `url_path` ve `connection_limit` — ve seçtiğini bildirir. Bu yüzden Computed'dırlar; aksi halde atlanan bir değer bildirilenle çelişir ve her planda değişiklik gibi görünürdü.
+- en: |-
+    **A member to be removed is found by its address.** The member list reports addresses but no ports, so two members on one address cannot be told apart; removing one of them is refused and the pool has to be replaced instead.
+  tr: |-
+    **Kaldırılacak üye adresinden bulunur.** Üye listesi adresleri bildirir ama portları bildirmez; bu yüzden aynı adresteki iki üye birbirinden ayırt edilemez. Bunlardan birini kaldırmak reddedilir, havuzun yenisiyle değiştirilmesi gerekir.
+- en: |-
+    `create`, `update` and `delete` each default to 20 minutes.
+  tr: |-
+    `create`, `update` ve `delete` varsayılan olarak 20'şer dakikadır.
+- en: |-
+    <load-balancer-id>:<balancing-pool-id>. A member's port is reported by nothing, so declared members come back empty and the first plan proposes to add them again: read the import notes first.
+  tr: |-
+    <load-balancer-id>:<balancing-pool-id>. Bir üyenin portu hiçbir yerde bildirilmez; bu yüzden tanımlı üyeler boş gelir ve ilk plan onları yeniden eklemeyi önerir: önce import notlarını okuyun.
+- en: |-
+    `member` blocks do not survive an import: nothing reports a member's port. Declared members come back empty and the first plan proposes to add them again, which the platform refuses as duplicates. Import a balancing pool that declares no members, or ignore them:
+  tr: |-
+    `member` blokları import'tan sonra korunmaz: bir üyenin portunu hiçbir şey bildirmez. Tanımlı üyeler boş gelir ve ilk plan onları yeniden eklemeyi önerir; platform bunları mükerrer diye reddeder. Üye tanımlamayan bir balancing pool import edin ya da üyeleri yok sayın:
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.

@@ -1,20 +1,19 @@
-// Package loadbalancer implements the dtcloud_lb family of resources.
-//
-// A load balancer owns listeners, a listener owns a pool, and a pool owns
-// members and at most one health monitor. Each is a separate resource so that it
-// has its own lifecycle. dtcloud_lb_balancing_pool builds the whole chain in one
-// call for those who want the shortcut; the two styles should not be mixed on
-// the same load balancer.
+// Package loadbalancer implements the dtcloud_lb family. A load balancer owns
+// listeners, a listener owns a pool, and a pool owns members and at most one
+// health monitor, each a separate resource. dtcloud_lb_balancing_pool builds
+// the whole chain in one call; do not mix both styles on one load balancer.
 package loadbalancer
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/config"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/dterr"
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
@@ -30,10 +29,9 @@ const (
 	statusError       = "Error"
 )
 
-// settled reports whether a status means the platform has stopped working on
-// the load balancer. The transitional set is enumerated rather than the settled
-// one: "Disabled" is a healthy load balancer with no listener and "Unknown" is
-// one with a pool but no monitor, so waiting for a single word would hang.
+// settled reports whether the platform has stopped working on the load
+// balancer. Transitional states are listed rather than settled ones, since
+// "Disabled" and "Unknown" are also healthy resting states.
 func settled(status string) bool {
 	switch status {
 	case statusCreating, statusConfiguring, statusDeleting:
@@ -80,11 +78,14 @@ func createdID(body string) (string, error) {
 // `terraform import` format.
 func compositeID(parts ...string) string { return strings.Join(parts, ":") }
 
-// bareID is the last segment of a composite id. The children address each other
-// by id, and a sibling's Terraform id carries its parents' in front of it --
-// `<lb-id>:<listener-id>` -- while the endpoints want the bare UUID and refuse
-// anything else. Accepting both is what stops the natural
-// `listener_id = dtcloud_lb_listener.x.id` from reaching the platform malformed.
+// bareID is the last segment of a composite id, so `<lb-id>:<listener-id>` and
+// a bare UUID are both accepted where the endpoints want the UUID.
+// sameBareID suppresses the diff between the two forms of a sibling's id. The
+// API reports the bare one; a configuration may well hold the Terraform id.
+func sameBareID(_, old, new string, _ *schema.ResourceData) bool {
+	return old != "" && new != "" && bareID(old) == bareID(new)
+}
+
 func bareID(id string) string {
 	if i := strings.LastIndex(id, ":"); i >= 0 {
 		return id[i+1:]
@@ -111,6 +112,17 @@ func splitID(id string, want int, shape string) ([]string, error) {
 // Create, update and delete are all asynchronous, and anything that is not the
 // target counts as pending, so an unlisted transitional status cannot fail it.
 func waitForLBActive(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	return waitForLB(ctx, client, lbID, timeout, false)
+}
+
+// waitForLBSettled is waitForLBActive for a delete. A transition is still
+// waited out, never interrupted; but Error is final — the platform leaves a
+// load balancer there for good, and deleting it is the only way out.
+func waitForLBSettled(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	return waitForLB(ctx, client, lbID, timeout, true)
+}
+
+func waitForLB(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, errorSettles bool) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"pending"},
 		Target:  []string{"target"},
@@ -122,7 +134,7 @@ func waitForLBActive(ctx context.Context, client *dtgo.Client, lbID string, time
 				}
 				return nil, "", err
 			}
-			if details.Status == statusError {
+			if details.Status == statusError && !errorSettles {
 				return details, "", fmt.Errorf("load balancer %s entered %s state", lbID, statusError)
 			}
 			if settled(details.Status) {
@@ -135,8 +147,57 @@ func waitForLBActive(ctx context.Context, client *dtgo.Client, lbID string, time
 		MinTimeout:                wait.Pace(3 * time.Second),
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
+}
+
+// waitForLBFloatingIP waits for the platform to report the floating IP asked for
+// at create. It attaches the address a little after the load balancer turns
+// ACTIVE; read before that, the address would be missing from the first apply.
+func waitForLBFloatingIP(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		Pending: []string{"pending"},
+		Target:  []string{"attached"},
+		Refresh: func() (interface{}, string, error) {
+			details, _, err := client.LoadBalancer.GetLoadBalancerDetails(ctx, lbID, nil)
+			if err != nil {
+				return nil, "", err
+			}
+			if details.FloatingIP != "" {
+				return details, "attached", nil
+			}
+			return details, "pending", nil
+		},
+		Timeout:    timeout,
+		Delay:      wait.Pace(2 * time.Second),
+		MinTimeout: wait.Pace(3 * time.Second),
+	}
+	_, err := wait.ForState(ctx, stateConf)
+	return err
+}
+
+// floatingIPAttachTimeout bounds the wait for a floating IP: attaching one takes
+// seconds, so a missing address after this long is reported, not waited out.
+const floatingIPAttachTimeout = 5 * time.Minute
+
+// lbMissing reports in one read that the load balancer is gone, so a delete
+// working from stale state does not wait minutes for it and each child.
+func lbMissing(ctx context.Context, client *dtgo.Client, lbID string) (bool, error) {
+	details, _, err := client.LoadBalancer.GetLoadBalancerDetails(ctx, lbID, nil)
+	if dterr.IsNotFound(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return details.ID == "", nil
+}
+
+// lbGone reports that a wait ended because the load balancer no longer exists
+// (waitForLB gives up with retry.NotFoundError). A delete treats that as done.
+func lbGone(err error) bool {
+	var notFound *retry.NotFoundError
+	return errors.As(err, &notFound)
 }
 
 // waitForLBGone blocks until the load balancer stops resolving, so destroy does
@@ -175,7 +236,7 @@ func waitForCondition(ctx context.Context, timeout time.Duration, check func() (
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -288,10 +349,8 @@ func intPtr(v int) *int       { return &v }
 func boolPtr(v bool) *bool    { return &v }
 func strPtr(v string) *string { return &v }
 
-// resolveFlavorID maps the reported flavor back to a flavor id, which is what
-// the schema stores. The name alone is not enough: each size is offered twice,
-// once with ha false and once with ha true, and that flag is how high
-// availability is chosen — so "small" HA and "small" non-HA are different ids.
+// resolveFlavorID maps the reported flavor name back to an id. Each size exists
+// once with ha=false and once with ha=true, so the name alone is ambiguous.
 func resolveFlavorID(ctx context.Context, client *dtgo.Client, flavorName string, ha bool) string {
 	if flavorName == "" {
 		return ""
@@ -347,19 +406,37 @@ func resolveMemberComputeServerID(ctx context.Context, client *dtgo.Client, lbID
 	return match
 }
 
-// mutateChild performs one change to a load balancer's children, serialised
-// against everything else happening on the same load balancer.
-//
-// The platform allows exactly one change at a time and refuses the rest, while
-// Terraform runs independent resources in parallel — which a health monitor and
-// a member are. So: wait for the load balancer to settle, make the call, then
-// retry for as long as it reports busy, which is safe because a refusal applied
-// nothing.
+// mutateChild makes one change to a load balancer's children, serialised with
+// everything else on it. The platform takes one change at a time and refuses
+// the rest, so it waits for the load balancer to settle and retries while busy
+// (a refusal applied nothing).
 func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, do func() error) error {
 	if err := waitForLBActive(ctx, client, lbID, timeout); err != nil {
 		return err
 	}
+	return retryBusy(ctx, timeout, do)
+}
 
+// deleteChild is mutateChild for a delete. A load balancer that is already gone
+// has taken its children with it, so gone reports that there is nothing left to
+// delete, whether that was seen before the call or while waiting for it.
+func deleteChild(ctx context.Context, client *dtgo.Client, lbID string, timeout time.Duration, do func() error) (gone bool, err error) {
+	missing, err := lbMissing(ctx, client, lbID)
+	if err != nil {
+		return false, err
+	}
+	if missing {
+		return true, nil
+	}
+	if err := mutateChild(ctx, client, lbID, timeout, do); err != nil {
+		return lbGone(err), err
+	}
+	return false, nil
+}
+
+// retryBusy repeats do while the platform answers that the load balancer is
+// busy with another change.
+func retryBusy(ctx context.Context, timeout time.Duration, do func() error) error {
 	var lastBusy error
 	err := waitForCondition(ctx, timeout, func() (bool, error) {
 		if err := do(); err != nil {
@@ -375,4 +452,13 @@ func mutateChild(ctx context.Context, client *dtgo.Client, lbID string, timeout 
 		return fmt.Errorf("%w (the load balancer stayed busy: %s)", err, lastBusy)
 	}
 	return err
+}
+
+// lockLB serialises creates and deletes among one load balancer's children and
+// returns the unlock. Children learn their id from what appears in a list, so
+// parallel creates could swap ids, and parallel balancing pool deletes fail.
+func lockLB(meta interface{}, lbID string) func() {
+	conf := meta.(*config.CombinedConfig)
+	conf.Lock(lbID)
+	return func() { conf.Unlock(lbID) }
 }

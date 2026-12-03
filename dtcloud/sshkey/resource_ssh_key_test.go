@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // The API emits timestamps without a timezone. Keeping that exact shape here is
@@ -24,7 +24,7 @@ import (
 const fakeCreatedAt = acctest.FakeCreatedAt
 
 // fakeUserID mirrors the project id seen in real responses.
-const fakeUserID = "82c57cfbb429442989a5695a2a9780f3"
+const fakeUserID = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
 
 // fakeAPI stands in for the SSH key routes, good enough to drive the provider
 // through a full Terraform lifecycle offline.
@@ -213,15 +213,33 @@ data "dtcloud_ssh_keys" "all" {
 `, endpoint, name, publicKey)
 }
 
+// testResourceOnlyConfig is testConfig without the data sources, for a plan
+// taken while the key is missing.
+func testResourceOnlyConfig(endpoint, name, publicKey string) string {
+	return fmt.Sprintf(`
+provider "dtcloud" {
+  access_key   = "test-access-key"
+  secret_key   = "test-secret-key"
+  api_endpoint = %q
+  region_id    = "1"
+}
+
+resource "dtcloud_ssh_key" "test" {
+  name       = %q
+  public_key = %q
+}
+`, endpoint, name, publicKey)
+}
+
 const (
 	testPublicKey    = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCoriginal terraform-example"
 	testPublicKeyAlt = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCreplaced terraform-example"
 )
 
-// TestAccDtcloudSSHKey_lifecycle drives create → read → ForceNew replace →
+// TestOfflineDtcloudSSHKey_lifecycle drives create → read → ForceNew replace →
 // destroy, and asserts created_at and user_id reach state. Those two sit after
 // created_at in the response, which is what makes them the regression guard.
-func TestAccDtcloudSSHKey_lifecycle(t *testing.T) {
+func TestOfflineDtcloudSSHKey_lifecycle(t *testing.T) {
 	api := newFakeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -290,10 +308,10 @@ func TestAccDtcloudSSHKey_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSSHKey_disappears checks the drift path: a key deleted outside
+// TestOfflineDtcloudSSHKey_disappears checks the drift path: a key deleted outside
 // Terraform is dropped from state rather than erroring, leaving a plan that
 // recreates it.
-func TestAccDtcloudSSHKey_disappears(t *testing.T) {
+func TestOfflineDtcloudSSHKey_disappears(t *testing.T) {
 	api := newFakeAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -315,7 +333,10 @@ func TestAccDtcloudSSHKey_disappears(t *testing.T) {
 					delete(api.keys, keyName)
 					api.mu.Unlock()
 				},
-				Config:             testConfig(server.URL, keyName, testPublicKey),
+				// The data sources are left out: they read the key by name at plan
+				// time, and a missing key is an error for a data source. The test
+				// framework used to refresh before this plan, which hid that.
+				Config:             testResourceOnlyConfig(server.URL, keyName, testPublicKey),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: true,
 			},
@@ -323,9 +344,9 @@ func TestAccDtcloudSSHKey_disappears(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudSSHKey_missingCredentials pins fail-fast in providerConfigure:
+// TestOfflineDtcloudSSHKey_missingCredentials pins fail-fast in providerConfigure:
 // no key pair means a clear error, not a confusing API failure later on.
-func TestAccDtcloudSSHKey_missingCredentials(t *testing.T) {
+func TestOfflineDtcloudSSHKey_missingCredentials(t *testing.T) {
 	// The schema falls back to these, so clear them for the duration of the test.
 	t.Setenv("DTCLOUD_ACCESS_KEY", "")
 	t.Setenv("DTCLOUD_SECRET_KEY", "")

@@ -5,14 +5,9 @@ import (
 	"strings"
 )
 
-// Turkish rendering of the generated reference.
-//
-// A string is looked up verbatim and, if missing, the English source is emitted
-// unchanged — so a partial catalogue still produces a valid page and the site
-// build stays green.
-//
-// What is translated here is the chrome: the headings and fixed sentences
-// tfplugindocs generates. A page's own text comes from the catalog in i18n.go.
+// Turkish rendering of the generated chrome (headings and fixed sentences).
+// Missing strings fall back to English, so a partial catalogue still builds.
+// Page text comes from the catalog in i18n.go.
 
 // tr translates a label used by this generator (sidebar labels, folder names).
 func tr(g *generator, en string) string {
@@ -32,13 +27,15 @@ var trUI = map[string]string{
 	"Data Sources":       "Veri Kaynakları",
 
 	// Registry subcategories, used as headings on the section intro pages.
-	"Compute":    "Bilişim",
-	"Networking": "Ağ",
-	"Storage":    "Depolama",
-	"Images":     "İmajlar",
-	"Access":     "Erişim",
-	"Account":    "Hesap",
-	"Other":      "Diğer",
+	"Compute":        "Bilişim",
+	"Networking":     "Ağ",
+	"Storage":        "Depolama",
+	"Object Storage": "Nesne Depolama",
+	"Images":         "İmajlar",
+	"Kubernetes":     "Kubernetes",
+	"Access":         "Erişim",
+	"Account":        "Hesap",
+	"Other":          "Diğer",
 }
 
 // trLine holds the whole-line strings tfplugindocs generates.

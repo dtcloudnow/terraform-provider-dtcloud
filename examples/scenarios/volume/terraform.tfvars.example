@@ -7,3 +7,6 @@ storage_policy = ""
 
 # Set to build the bootable-volume example too. Leave empty to skip it.
 image_id = ""
+
+# Only when the key reaches more than one project in the region.
+# project_id = "0123456789abcdef0123456789abcdef"

@@ -14,22 +14,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudRouterStaticRoute adds one static route to a router.
-//
-// The id is `<router-id>:<destination>:<next-hop>`, which is also what a route
-// is: the pair identifies it and there is nothing else to change, so both parts
-// are ForceNew.
-//
-// A route is added by reading the router's whole route list, editing it and
-// writing it back, so the routes of one router are serialised on its id — two
-// applied at once would overwrite each other. The request is acknowledged before
-// the route is visible, so create waits until it appears in the list.
+// ResourceDtcloudRouterStaticRoute adds one static route to a router (id
+// `<router-id>:<destination>:<next-hop>`). destination and next_hop change in
+// place. Routes are written by rewriting the router's whole list, so they are
+// serialised on the router id, and create waits until the route is listed.
 func ResourceDtcloudRouterStaticRoute() *schema.Resource {
 	return &schema.Resource{
 		Description: "Adds one static route to a router: traffic for a destination is sent to a next hop instead of out of the gateway.",
 
 		CreateContext: resourceDtcloudRouterStaticRouteCreate,
 		ReadContext:   resourceDtcloudRouterStaticRouteRead,
+		UpdateContext: resourceDtcloudRouterStaticRouteUpdate,
 		DeleteContext: resourceDtcloudRouterStaticRouteDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceDtcloudRouterStaticRouteImport,
@@ -48,21 +43,20 @@ func ResourceDtcloudRouterStaticRoute() *schema.Resource {
 			"destination": {
 				Type:         schema.TypeString,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IsCIDR,
-				Description:  "Destination network in CIDR notation, for example `192.168.50.0/24`.",
+				Description:  "Destination network in CIDR notation, for example `192.168.50.0/24`. Can be changed in place.",
 			},
 			"next_hop": {
 				Type:         schema.TypeString,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validation.IsIPv4Address,
-				Description:  "Address traffic for the destination is sent to. IPv4, without a prefix length.",
+				Description:  "Address traffic for the destination is sent to. IPv4, without a prefix length. Can be changed in place.",
 			},
 		},
 
 		Timeouts: &schema.ResourceTimeout{
 			Create: schema.DefaultTimeout(10 * time.Minute),
+			Update: schema.DefaultTimeout(10 * time.Minute),
 			Delete: schema.DefaultTimeout(10 * time.Minute),
 		},
 	}
@@ -154,6 +148,50 @@ func resourceDtcloudRouterStaticRouteRead(ctx context.Context, d *schema.Resourc
 	d.Set("destination", destination)
 	d.Set("next_hop", nextHop)
 	return nil
+}
+
+// resourceDtcloudRouterStaticRouteUpdate swaps the route in one write, so it is
+// never missing. The endpoint answers 200 for a route it does not find, hence
+// the check before and the wait after, both under the lock.
+func resourceDtcloudRouterStaticRouteUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
+	conf := meta.(*config.CombinedConfig)
+	client := conf.DTClient()
+
+	routerID := d.Get("router_id").(string)
+	oldDest, newDest := d.GetChange("destination")
+	oldHop, newHop := d.GetChange("next_hop")
+	from := dtgo.AddStaticRouteToRouterParams{Destination: oldDest.(string), Nexthop: oldHop.(string)}
+	to := dtgo.AddStaticRouteToRouterParams{Destination: newDest.(string), Nexthop: newHop.(string)}
+
+	conf.Lock(routerID)
+	defer conf.Unlock(routerID)
+
+	routes, _, err := client.Router.ListRouterStaticRoutes(ctx, routerID, nil)
+	if err != nil {
+		return diag.Errorf("Error listing the routes of router %q: %s", routerID, err)
+	}
+	if !staticRoutePresent(routes, from.Destination, from.Nexthop) {
+		return diag.Errorf("Route %s via %s is no longer on router %q; run a refresh and apply again", from.Destination, from.Nexthop, routerID)
+	}
+
+	params := dtgo.UpdateStaticRouteParams{
+		Destination: from.Destination, Nexthop: from.Nexthop,
+		NewDestination: to.Destination, NewNextHop: to.Nexthop,
+	}
+	if _, _, err := client.Router.UpdateStaticRoute(ctx, routerID, params, nil); err != nil {
+		return diag.Errorf("Error changing route %s via %s on router %q: %s", from.Destination, from.Nexthop, routerID, err)
+	}
+
+	timeout := d.Timeout(schema.TimeoutUpdate)
+	if err := waitForStaticRoute(ctx, client, routerID, to.Destination, to.Nexthop, true, timeout); err != nil {
+		return diag.Errorf("Error waiting for route %s via %s to appear on router %q: %s", to.Destination, to.Nexthop, routerID, err)
+	}
+	if err := waitForStaticRoute(ctx, client, routerID, from.Destination, from.Nexthop, false, timeout); err != nil {
+		return diag.Errorf("Error waiting for route %s via %s to leave router %q: %s", from.Destination, from.Nexthop, routerID, err)
+	}
+
+	d.SetId(staticRouteID(routerID, to.Destination, to.Nexthop))
+	return resourceDtcloudRouterStaticRouteRead(ctx, d, meta)
 }
 
 func resourceDtcloudRouterStaticRouteDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {

@@ -2,6 +2,7 @@ package loadbalancer
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -12,12 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBListener manages a listener on a load balancer. The id is
-// `<lb-id>:<listener-id>`, because every listener call is scoped to its load
-// balancer and the listener id alone cannot address it.
-//
-// Read goes through the list endpoint rather than the details one: the list is
-// typed where details is not, and finding the entry costs one call either way.
+// ResourceDtcloudLBListener manages a listener (id `<lb-id>:<listener-id>`,
+// since listener calls are scoped to the load balancer). Read uses the typed
+// list endpoint.
 func ResourceDtcloudLBListener() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages a listener on a load balancer: the protocol and port it accepts connections on.",
@@ -76,10 +74,11 @@ func ResourceDtcloudLBListener() *schema.Resource {
 				Description: "Maximum number of concurrent connections.",
 			},
 			"default_pool_id": {
-				Type:        schema.TypeString,
-				Optional:    true,
-				Computed:    true,
-				Description: "Pool that receives traffic when no other rule matches.",
+				Type:             schema.TypeString,
+				Optional:         true,
+				Computed:         true,
+				DiffSuppressFunc: sameBareID,
+				Description:      "Pool that receives traffic when no other rule matches.",
 			},
 			"allowed_cidrs": {
 				Type:        schema.TypeList,
@@ -88,22 +87,25 @@ func ResourceDtcloudLBListener() *schema.Resource {
 				Description: "CIDRs permitted to reach this listener.",
 			},
 			"timeout_client_data": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Client inactivity timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Client inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"timeout_member_connect": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Member connect timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Member connect timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"timeout_member_data": {
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Computed:    true,
-				Description: "Member inactivity timeout in milliseconds.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: wholeSeconds,
+				Description:  "Member inactivity timeout in milliseconds, in whole seconds (a multiple of 1000).",
 			},
 			"insert_headers": insertHeadersSchema(false),
 
@@ -129,6 +131,7 @@ func ResourceDtcloudLBListener() *schema.Resource {
 func resourceDtcloudLBListenerCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	// The create endpoint does not report which listener it made, so the new one is
 	// identified by diffing the list before and after.
@@ -251,14 +254,16 @@ func applyListenerUpdate(ctx context.Context, d *schema.ResourceData, meta inter
 	if v, ok := d.GetOk("connection_limit"); ok {
 		opts.ConnectionLimit = intPtr(v.(int))
 	}
+	// Milliseconds in the schema and on the platform, but the update endpoint
+	// takes seconds and multiplies them itself.
 	if v, ok := d.GetOk("timeout_client_data"); ok {
-		opts.TimeoutClientData = intPtr(v.(int))
+		opts.TimeoutClientData = intPtr(v.(int) / 1000)
 	}
 	if v, ok := d.GetOk("timeout_member_connect"); ok {
-		opts.TimeoutMemberConnect = intPtr(v.(int))
+		opts.TimeoutMemberConnect = intPtr(v.(int) / 1000)
 	}
 	if v, ok := d.GetOk("timeout_member_data"); ok {
-		opts.TimeoutMemberData = intPtr(v.(int))
+		opts.TimeoutMemberData = intPtr(v.(int) / 1000)
 	}
 
 	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutUpdate), func() error {
@@ -276,21 +281,26 @@ func applyListenerUpdate(ctx context.Context, d *schema.ResourceData, meta inter
 func resourceDtcloudLBListenerDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	listenerID := d.Get("listener_id").(string)
 
-	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
+	gone, err := deleteChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
 		_, err := client.LoadBalancer.DeleteLoadBalancerListener(ctx, lbID, listenerID, nil)
 		if dterr.IsNotFound(err) {
 			return nil
 		}
 		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error deleting listener %q: %s", listenerID, err)
-		}
+	})
+	if gone {
+		// The load balancer is gone, and the listener went with it.
+		d.SetId("")
+		return nil
+	}
+	if err != nil && !dterr.IsNotFound(err) {
+		return diag.Errorf("Error deleting listener %q: %s", listenerID, err)
 	}
 
-	err := waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
+	err = waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
 		listeners, _, err := client.LoadBalancer.ListLoadBalancerListeners(ctx, lbID, nil)
 		if err != nil {
 			if dterr.IsNotFound(err) {
@@ -327,4 +337,13 @@ func importLBChild(shape string, fields ...string) schema.StateContextFunc {
 		d.SetId(compositeID(parts...))
 		return []*schema.ResourceData{d}, nil
 	}
+}
+
+// wholeSeconds refuses a listener timeout the update endpoint cannot carry: it
+// takes seconds, so anything finer would be rounded away.
+func wholeSeconds(v interface{}, key string) ([]string, []error) {
+	if ms := v.(int); ms%1000 != 0 {
+		return nil, []error{fmt.Errorf("%s must be a multiple of 1000 (whole seconds), got %d", key, ms)}
+	}
+	return nil, nil
 }

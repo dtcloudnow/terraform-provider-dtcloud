@@ -39,18 +39,38 @@ Pick whichever way suits you — the provider takes them from the first place th
 
 ### Configure the machine once (recommended)
 
+The provider carries a `configure` command. It asks for the three values, checks them against the
+API before saving anything, and writes them to your user configuration directory with owner-only
+permissions. Every configuration on the machine then works with an empty provider block and no
+credentials in sight -- unless your key reaches more than one project; see below.
+
+The command is the provider binary itself, which Terraform downloads into the configuration's
+folder rather than onto your `PATH`, so typing `terraform-provider-dtcloud configure` alone ends in
+"command not found". Run `terraform init` in a folder whose `.tf` file declares the provider -- the
+`terraform` block from step 4 is enough -- then call the binary from there:
+
 ```sh
-terraform-provider-dtcloud configure
+terraform init
+.terraform/providers/registry.terraform.io/dtcloudnow/dtcloud/<version>/<os>_<arch>/terraform-provider-dtcloud_v<version> configure
 ```
 
-It asks for the three values, checks them against the API before saving anything, and writes
-them to your user configuration directory with owner-only permissions. Every project on the
-machine then works with an empty provider block and no credentials in sight.
+For example, version 26.0.1 on Linux:
 
-The command is the provider binary itself, so there is nothing extra to install. If it is not
-on your `PATH`, the error you get from `terraform plan` prints the full path to it.
+```sh
+.terraform/providers/registry.terraform.io/dtcloudnow/dtcloud/26.0.1/linux_amd64/terraform-provider-dtcloud_v26.0.1 configure
+```
 
-### Or let Terraform ask, per project
+On Windows, in PowerShell:
+
+```powershell
+& (Get-ChildItem .terraform\providers\registry.terraform.io\dtcloudnow\dtcloud\*\*\terraform-provider-dtcloud_v*.exe).FullName configure
+```
+
+It is run once per machine, not once per configuration. Pass `-api-url` when your account is not
+on the default endpoint. A `terraform plan` without credentials also prints the full path to the
+command in its error.
+
+### Or let Terraform ask, per configuration
 
 Declare the values as variables with no default and Terraform prompts for them on the first
 `plan`:
@@ -72,7 +92,7 @@ variable "dtcloud_region_id" {
 
 variable "dtcloud_api_url" {
   type    = string
-  default = "https://console.dt.net.tr/api/v1"
+  default = "https://console.dt.net.tr/api/v1" # production; change it for another environment
 }
 
 provider "dtcloud" {
@@ -83,9 +103,11 @@ provider "dtcloud" {
 }
 ```
 
-The endpoint has a default, so only the other three are asked for; set `dtcloud_api_url` for any
-environment other than production. Put the values in `terraform.tfvars` once you tire of typing
-them, and add that file to your `.gitignore`.
+`dtcloud_api_url` has a default, so Terraform does not ask for it: production,
+`https://console.dt.net.tr/api/v1`, which is also what the provider uses when `api_endpoint` is left
+out. Change it to work in another environment, such as a test environment. Put
+the values in `terraform.tfvars` once you tire of typing them, and add that file to your
+`.gitignore`.
 
 ### Or environment variables, which is what CI should use
 
@@ -93,10 +115,27 @@ them, and add that file to your `.gitignore`.
 export DTCLOUD_ACCESS_KEY="..."
 export DTCLOUD_SECRET_KEY="..."
 export DTCLOUD_REGION_ID="2"
-export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1"
+export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1" # production; change it for another environment
 ```
 
 These override the configuration file, so a build agent never picks up a developer's account.
+`DTCLOUD_API_URL` can be left out for production.
+
+### If your key reaches more than one project
+
+An account can have several projects in a region. The provider then needs to be told which one
+this configuration manages, and does not start without it: the error lists the projects with
+their ids, and `configure` asks and prints the line too. Put it in the provider block:
+
+```hcl
+provider "dtcloud" {
+  project_id = "fedcba9876543210fedcba9876543210"
+}
+```
+
+It goes in the configuration, not in the machine's configuration file, so that each folder can
+manage its own project. The provider switches the account's selected project to it, and the
+console shows that project too afterwards.
 
 ~> **Keep credentials out of your `.tf` files.** Anything written there goes into version
 control, and `terraform.tfstate` is not encrypted either. Any of the three ways above keeps
@@ -140,7 +179,9 @@ terraform {
   }
 }
 
-provider "dtcloud" {}
+provider "dtcloud" {
+  # project_id = "..."   # only when your key reaches more than one project
+}
 
 resource "dtcloud_ssh_key" "mine" {
   name       = "my-key"
@@ -234,6 +275,63 @@ The plan afterwards is the important part. Terraform fills in what the API repor
 cannot read stays empty in state, and when such an argument forces a new resource, the first plan
 proposes to rebuild the machine. Each resource page lists those arguments and how to keep the
 imported resource.
+
+## Storing files: your first bucket (optional)
+
+Buckets live on the S3 object storage service, which has its own address and keys. Skip this
+section if you do not use it: nothing above needs it.
+
+1. In the console, open **My Products**, select your S3 product, and go to its
+   **Authentication Info** tab. Choose **Generate Access Key** and note the access key and the secret
+   key -- it is shown only once. The endpoint is under **API Information** on the same tab.
+2. Give Terraform the keys through the environment, and the endpoint in the provider block:
+
+   ```sh
+   export DTCLOUD_S3_ACCESS_KEY="..."
+   export DTCLOUD_S3_SECRET_KEY="..."
+   ```
+
+   ```hcl
+   provider "dtcloud" {
+     s3 {
+       endpoint = "https://<endpoint address>"
+     }
+   }
+   ```
+
+3. Describe a bucket and apply. Bucket names are shared by every account on the service, so give
+   yours a name of your own, such as your organisation's:
+
+   ```hcl
+   resource "dtcloud_s3_bucket" "logs" {
+     name = "acme-logs"
+
+     versioning {
+       enabled = true
+     }
+
+     lifecycle_rule {
+       id              = "expire-old-logs"
+       expiration_days = 30
+     }
+   }
+   ```
+
+   ```sh
+   terraform apply
+   ```
+
+The key you generated is Terraform's own. A product allows two keys, so one is left for an
+application, which `dtcloud_s3_access_key` creates and revokes with the rest of the configuration:
+
+```hcl
+resource "dtcloud_s3_access_key" "app" {
+  service_id = 5450 # the S3 product's Product ID under My Products
+}
+```
+
+Its `access_key`, `secret_key` and `endpoint` are what the application needs. The secret is kept in
+the state file, so keep that file private.
 
 ## Where to go next
 

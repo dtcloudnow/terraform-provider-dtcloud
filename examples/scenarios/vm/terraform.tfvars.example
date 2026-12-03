@@ -10,8 +10,11 @@ flavor_id         = "1706f897-0000-0000-0000-000000000000"
 image_id          = "bb69ba12-0000-0000-0000-000000000000"
 network_id        = "0166bbb6-0000-0000-0000-000000000000"
 security_group_id = "88188ec9-0000-0000-0000-000000000000"
-volume_type       = "default"
+volume_type       = "" # empty: the first storage policy this project can use
 
 # Optional — leave empty to skip the extra interface and disk.
 extra_network_id = ""
 extra_volume_id  = ""
+
+# Only when the key reaches more than one project in the region.
+# project_id = "0123456789abcdef0123456789abcdef"

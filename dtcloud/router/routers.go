@@ -1,12 +1,8 @@
-// Package router implements the dtcloud_router resource, the two resources that
-// hang off it, and their data sources.
-//
-// Three API facts shape the package: a router is always created with an external
-// gateway, so external_network_id is Required; interfaces and static routes are
-// separate resources, because the create endpoint's own way of attaching one
-// deletes the whole router if it fails; and a static route is applied by
-// rewriting the router's entire route list, so the routes of one router are
-// serialised on its id.
+// Package router implements dtcloud_router, its interface and static route
+// resources, and their data sources. A router is created with an external
+// gateway (it can be detached later). Interfaces and routes are separate
+// resources, and routes of one router are serialised because each write
+// rewrites the whole list.
 package router
 
 import (
@@ -51,10 +47,9 @@ func formatTime(t dtgo.Time) string {
 	return t.Format(time.RFC3339)
 }
 
-// waitForRouter blocks until the router is at rest and `settled` agrees the
-// requested change has landed. Both are needed: a write is acknowledged before
-// it is applied and the router stays ACTIVE throughout, so a status-only wait
-// would return having checked nothing. A nil `settled` accepts any resting state.
+// waitForRouter blocks until the router is at rest and `settled` sees the
+// change; the router stays ACTIVE throughout, so status alone proves nothing.
+// A nil `settled` accepts any resting state.
 func waitForRouter(ctx context.Context, client *dtgo.Client, id string, timeout time.Duration, settled func(*dtgo.GetRouterDetails) bool) error {
 	stateConf := &retry.StateChangeConf{
 		Pending: []string{"waiting"},
@@ -91,7 +86,7 @@ func waitForRouter(ctx context.Context, client *dtgo.Client, id string, timeout 
 		// and the router leaving ACTIVE cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -121,7 +116,7 @@ func waitForRouterGone(ctx context.Context, client *dtgo.Client, id string, time
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -145,14 +140,13 @@ func waitForCondition(ctx context.Context, timeout time.Duration, check func() (
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
-// externalGatewayParams builds the gateway half of an update. The fixed IP is
-// sent as a single IPv4 entry, matching what create hardcodes: repeating it
-// keeps an update from quietly changing the address, and keeps the field off
-// `null`, which the endpoint rejects.
+// externalGatewayParams builds the gateway part of an update with one IPv4
+// entry, as create does, so the address does not change and the field is never
+// null, which the endpoint rejects.
 func externalGatewayParams(networkID string, enableSnat bool) dtgo.AttachExternalGatewayToRouterParams {
 	var params dtgo.AttachExternalGatewayToRouterParams
 	params.ExternalGatewayInfo.NetworkId = networkID
@@ -241,10 +235,9 @@ func routerAttributesSchema() map[string]*schema.Schema {
 	}
 }
 
-// setRouterAttributes writes a router's fields into state, arguments included,
-// so a change made outside Terraform shows up as drift. An empty external
-// network id means the gateway was removed elsewhere and is written through as
-// such, because that is exactly the difference a plan should show.
+// setRouterAttributes writes the router into state, arguments included, so
+// outside changes show as drift; an empty external network id means the
+// gateway was removed elsewhere.
 func setRouterAttributes(d *schema.ResourceData, details *dtgo.GetRouterDetails) {
 	d.Set("name", details.Name)
 	d.Set("external_network_id", details.ExternalGatewayInfo.NetworkID)

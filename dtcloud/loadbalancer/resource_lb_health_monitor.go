@@ -12,11 +12,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudLBHealthMonitor manages the health check attached to a pool.
-// The id is `<lb-id>:<health-monitor-id>`, and a pool has at most one monitor.
-//
-// `type` and `pool_id` are fixed at creation — update accepts only the timings,
-// thresholds and URL path.
+// ResourceDtcloudLBHealthMonitor manages a pool's health check (id
+// `<lb-id>:<health-monitor-id>`, at most one per pool). type and pool_id are
+// fixed; timings, thresholds and URL path update in place.
 func ResourceDtcloudLBHealthMonitor() *schema.Resource {
 	return &schema.Resource{
 		Description: "Manages the health check attached to a pool, which decides whether a member still receives traffic.",
@@ -38,11 +36,12 @@ func ResourceDtcloudLBHealthMonitor() *schema.Resource {
 				Description:  "ID of the load balancer.",
 			},
 			"pool_id": {
-				Type:         schema.TypeString,
-				Required:     true,
-				ForceNew:     true,
-				ValidateFunc: validation.NoZeroValues,
-				Description:  "ID of the pool to monitor. A pool can have only one monitor.",
+				Type:             schema.TypeString,
+				Required:         true,
+				ForceNew:         true,
+				ValidateFunc:     validation.NoZeroValues,
+				DiffSuppressFunc: sameBareID,
+				Description:      "ID of the pool to monitor: `dtcloud_lb_pool.<name>.pool_id`, or its `id`. A pool can have only one monitor.",
 			},
 			"type": {
 				Type:         schema.TypeString,
@@ -104,6 +103,7 @@ func ResourceDtcloudLBHealthMonitor() *schema.Resource {
 func resourceDtcloudLBHealthMonitorCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 
 	before, _, err := client.LoadBalancer.ListLoadBalancerHealthMonitors(ctx, lbID, nil)
 	if err != nil {
@@ -229,21 +229,26 @@ func resourceDtcloudLBHealthMonitorUpdate(ctx context.Context, d *schema.Resourc
 func resourceDtcloudLBHealthMonitorDelete(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	client := meta.(*config.CombinedConfig).DTClient()
 	lbID := d.Get("lb_id").(string)
+	defer lockLB(meta, lbID)()
 	hmID := d.Get("health_monitor_id").(string)
 
-	if err := mutateChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
+	gone, err := deleteChild(ctx, client, lbID, d.Timeout(schema.TimeoutDelete), func() error {
 		_, err := client.LoadBalancer.DeleteLoadBalancerHealthMonitor(ctx, lbID, hmID, nil)
 		if dterr.IsNotFound(err) {
 			return nil
 		}
 		return err
-	}); err != nil {
-		if !dterr.IsNotFound(err) {
-			return diag.Errorf("Error deleting health monitor %q: %s", hmID, err)
-		}
+	})
+	if gone {
+		// The load balancer is gone, and the monitor went with it.
+		d.SetId("")
+		return nil
+	}
+	if err != nil && !dterr.IsNotFound(err) {
+		return diag.Errorf("Error deleting health monitor %q: %s", hmID, err)
 	}
 
-	err := waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
+	err = waitForCondition(ctx, d.Timeout(schema.TimeoutDelete), func() (bool, error) {
 		monitors, _, err := client.LoadBalancer.ListLoadBalancerHealthMonitors(ctx, lbID, nil)
 		if err != nil {
 			if dterr.IsNotFound(err) {

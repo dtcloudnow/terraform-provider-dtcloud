@@ -14,15 +14,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Translation of page content.
-//
-// tr.go translates the chrome tfplugindocs generates. Everything else is looked
-// up in a catalog: the YAML files under i18n/<lang>, each a list of `en`/`tr`
-// pairs, one file per page.
-//
-// A lookup is by the English text with its whitespace collapsed, so rewrapping a
-// paragraph keeps its translation but changing a word does not. Missing text
-// falls back to English; `--check` lists what is missing and what is unused.
+// Translation of page content. tr.go translates the generated chrome; the rest
+// comes from i18n/<lang>/*.yaml (`en`/`tr` pairs, one file per page), looked up
+// by the English text with whitespace collapsed. Missing text falls back to
+// English; `--check` lists missing and unused entries.
 
 type catalogEntry struct {
 	EN string `yaml:"en"`

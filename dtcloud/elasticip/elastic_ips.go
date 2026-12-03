@@ -1,13 +1,6 @@
-// Package elasticip implements the dtcloud_elastic_ip resource and its data
-// sources. An elastic IP is the API's floating IP.
-//
-// Association is an attribute of the address rather than a separate endpoint,
-// and the update is all-or-nothing: a body with no port_id disassociates. So the
-// association lives on this resource.
-//
-// The resource reads the details endpoint, which round-trips; the list endpoint
-// reports a display shape, which is what the data sources expose. DOWN is a
-// resting state, so the waiters compare port_id.
+// Package elasticip implements dtcloud_elastic_ip (the API's floating IP) and its
+// data sources. An update without port_id disassociates, so the association
+// lives on this resource. DOWN is a resting state; waiters compare port_id.
 package elasticip
 
 import (
@@ -109,7 +102,7 @@ func waitForAssociation(ctx context.Context, client *dtgo.Client, id, wantPort s
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -136,6 +129,6 @@ func waitForGone(ctx context.Context, client *dtgo.Client, id string, timeout ti
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(2 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }

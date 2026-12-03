@@ -1,12 +1,8 @@
 // Package wait carries the poll pacing the resource waiters share.
 //
-// Every waiter in this provider polls a real endpoint, so the delays between
-// reads are tuned for the platform: a few seconds, because a tighter loop only
-// adds load without learning anything sooner. The offline suites run against a
-// fake API that settles in a known number of reads, where those same delays buy
-// nothing and cost wall-clock time -- enough of it that two packages ran past
-// Go's default per-package timeout. Pace is the one place that difference is
-// expressed, so a waiter keeps its own tuned interval in production.
+// Waiters poll the real platform every few seconds. The offline suites' fake
+// APIs settle in a known number of reads, so Pace shortens the delays there
+// while production keeps each waiter's tuned interval.
 package wait
 
 import "time"

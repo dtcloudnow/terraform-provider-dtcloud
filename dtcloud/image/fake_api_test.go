@@ -235,9 +235,11 @@ type fakeImageAPI struct {
 	seq    int
 
 	captures int
-	updates  int
-	deletes  int
-	detailsN int
+	// snapshotBuilds counts images built from a snapshot.
+	snapshotBuilds int
+	updates        int
+	deletes        int
+	detailsN       int
 
 	// patchPaths records every path patched, in order.
 	patchPaths []string
@@ -327,6 +329,16 @@ func (f *fakeImageAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if snapPath := strings.TrimPrefix(r.URL.Path, "/openstack/snapshots"); snapPath != r.URL.Path {
+		sseg := splitPath(snapPath)
+		if r.Method == http.MethodPost && len(sseg) == 2 && sseg[1] == "upload-to-image" {
+			f.buildFromSnapshot(w, r, sseg[0])
+			return
+		}
+		notFound(w, strings.Trim(snapPath, "/"))
+		return
+	}
+
 	path := strings.TrimPrefix(r.URL.Path, "/openstack/images")
 	seg := splitPath(path)
 
@@ -397,9 +409,38 @@ func (f *fakeImageAPI) volumeDetails(w http.ResponseWriter, id string) {
 	})
 }
 
-// capture is the osUploadImage action on a volume. Two behaviours here are the
-// whole reason the provider works as it does: the response carries no id — 200
-// and an empty body — and a volume that is not `available` is refused outright.
+// fakeSnapshotID is the one snapshot the fake knows.
+const fakeSnapshotID = "5a5a5a5a-0000-4000-8000-000000000001"
+
+// buildFromSnapshot answers at once and names nothing, like the platform, which
+// builds the image in the background as a private qcow2.
+func (f *fakeImageAPI) buildFromSnapshot(w http.ResponseWriter, r *http.Request, snapshotID string) {
+	if snapshotID != fakeSnapshotID {
+		notFound(w, snapshotID)
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
+		validationError(w, "'name' is required")
+		return
+	}
+	f.snapshotBuilds++
+	img := &fakeImage{
+		ID: f.nextID(), Name: body.Name,
+		// Built from a blank volume's snapshot: no os_distro property at all.
+		OsType: "linux", MinDisk: 10,
+		DiskFormat: "qcow2", Visibility: "private", Bytes: capturedBytes,
+		Status: "queued", pendingStatus: "active", statusDelay: settleReads,
+		pending: map[string]*pendingValue{},
+	}
+	f.images[img.ID] = img
+	w.WriteHeader(http.StatusOK)
+}
+
+// capture is the volume-to-image action: it answers 200 with an empty body
+// (no id), and refuses a volume that is not `available`.
 func (f *fakeImageAPI) capture(w http.ResponseWriter, r *http.Request, volumeID string) {
 	vol, ok := f.volumes[volumeID]
 	if !ok {
@@ -577,6 +618,16 @@ func (f *fakeImageAPI) update(w http.ResponseWriter, r *http.Request, id string)
 	}
 	if body.Value == nil {
 		validationError(w, "'value' is required")
+		return
+	}
+
+	// os_distro is an image property, not a field: replacing one the image does
+	// not have is refused, the way Glance refuses it — an HTML page, 409.
+	if body.Path == "/os_distro" && body.Op == "replace" && img.OsDistro == "" {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte("<html><head><title>409 Conflict</title></head><body><h1>409 Conflict</h1>" +
+			"There was a conflict when trying to complete your request.<br /><br />Property os_distro does not exist.</body></html>"))
 		return
 	}
 

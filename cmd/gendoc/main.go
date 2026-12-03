@@ -1,12 +1,7 @@
-// Command gendoc converts the Terraform Registry documentation in docs/ into
-// pages for the DT Cloud Docusaurus site.
+// Command gendoc converts the Registry documentation in docs/ into pages for
+// the DT Cloud docs site:
 //
-// It is the second half of a two-step pipeline:
-//
-//	Go schema + examples  --tfplugindocs-->  docs/  --gendoc-->  docusaurus
-//
-// Nothing here knows anything about the provider, so adding a resource needs no
-// change in this file.
+//	Go schema + examples  --tfplugindocs-->  docs/  --gendoc-->  site
 //
 // Usage:
 //
@@ -44,7 +39,9 @@ var subcategoryOrder = []string{
 	"Compute",
 	"Networking",
 	"Storage",
+	"Object Storage",
 	"Images",
+	"Kubernetes",
 	"Access",
 	"Account",
 	"Other",
@@ -326,10 +323,8 @@ func convertCallouts(body string) string {
 	return strings.Join(out, "\n")
 }
 
-// hoistAnchors moves the id tfplugindocs writes in an empty `<a>` tag onto the
-// heading below it. Docusaurus collects anchors from headings only, so without
-// this every "see below for nested schema" link is broken and none reaches the
-// table of contents.
+// hoistAnchors moves the id of tfplugindocs' empty `<a>` tags onto the heading
+// below, since the site only collects heading anchors.
 func hoistAnchors(body string) string {
 	lines := strings.Split(body, "\n")
 	out := make([]string, 0, len(lines))

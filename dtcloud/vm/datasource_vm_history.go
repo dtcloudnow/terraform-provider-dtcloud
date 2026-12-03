@@ -13,10 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// DataSourceDtcloudVMHistory lists what has been done to a VM: an event log
-// rather than desired state, so there is nothing to create or destroy. Its
-// content changes whenever anything happens to the VM, Terraform's own changes
-// included, so use it for outputs rather than for a resource argument.
+// DataSourceDtcloudVMHistory lists the events of a VM. It changes whenever
+// anything happens to the VM, Terraform's own changes included, so use it in
+// outputs rather than resource arguments.
 func DataSourceDtcloudVMHistory() *schema.Resource {
 	return &schema.Resource{
 		Description: "Lists what has been done to a virtual machine.",

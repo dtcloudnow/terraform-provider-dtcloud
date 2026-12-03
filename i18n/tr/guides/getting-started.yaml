@@ -47,25 +47,9 @@
   tr: |-
     Makineyi bir kez yapılandırın (önerilen)
 - en: |-
-    It asks for the three values, checks them against the API before saving anything, and writes them to your user configuration directory with owner-only permissions. Every project on the machine then works with an empty provider block and no credentials in sight.
-  tr: |-
-    Üç değeri sorar, bir şey kaydetmeden önce onları API'ye karşı doğrular ve yalnızca sahibinin okuyabileceği izinlerle kullanıcı yapılandırma dizininize yazar. Bundan sonra makinedeki her proje boş bir provider bloğuyla ve ortada hiçbir kimlik bilgisi olmadan çalışır.
-- en: |-
-    The command is the provider binary itself, so there is nothing extra to install. If it is not on your `PATH`, the error you get from `terraform plan` prints the full path to it.
-  tr: |-
-    Komut sağlayıcının çalıştırılabilir dosyasının kendisidir, bu yüzden ek bir şey kurmanız gerekmez. `PATH` üzerinde değilse, `terraform plan`'dan aldığınız hata onun tam yolunu yazdırır.
-- en: |-
-    Or let Terraform ask, per project
-  tr: |-
-    Ya da proje başına Terraform sorsun
-- en: |-
     Declare the values as variables with no default and Terraform prompts for them on the first `plan`:
   tr: |-
     Değerleri varsayılanı olmayan değişkenler olarak tanımlayın; Terraform ilk `plan`'da onları sorar:
-- en: |-
-    The endpoint has a default, so only the other three are asked for; set `dtcloud_api_url` for any environment other than production.
-  tr: |-
-    Adresin varsayılan değeri olduğu için yalnızca diğer üçü sorulur; üretim dışındaki her ortam için `dtcloud_api_url` değerini verin.
 - en: |-
     Put the values in `terraform.tfvars` once you tire of typing them, and add that file to your `.gitignore`.
   tr: |-
@@ -75,9 +59,9 @@
   tr: |-
     Ya da ortam değişkenleri; CI'ın kullanması gereken budur
 - en: |-
-    These override the configuration file, so a build agent never picks up a developer's account.
+    These override the configuration file, so a build agent never picks up a developer's account. `DTCLOUD_API_URL` can be left out for production.
   tr: |-
-    Bunlar yapılandırma dosyasını geçersiz kılar; böylece bir derleme ajanı asla bir geliştiricinin hesabını kullanmaz.
+    Bunlar yapılandırma dosyasını geçersiz kılar; böylece bir derleme ajanı asla bir geliştiricinin hesabını kullanmaz. Üretim ortamı için `DTCLOUD_API_URL` verilmeyebilir.
 - en: |-
     **Keep credentials out of your `.tf` files.** Anything written there goes into version control, and `terraform.tfstate` is not encrypted either. Any of the three ways above keeps both clean.
   tr: |-
@@ -206,3 +190,87 @@
     `examples/` in the provider repository holds working configurations for each service — these are the same files used to test the provider against the live platform.
   tr: |-
     Sağlayıcı deposundaki `examples/` her servis için çalışan yapılandırmalar içerir; bunlar sağlayıcıyı canlı platforma karşı test etmek için kullanılan dosyaların aynısıdır.
+- en: |-
+    It asks for the three values, checks them against the API before saving anything, and writes them to your user configuration directory with owner-only permissions. Every configuration on the machine then works with an empty provider block and no credentials in sight -- unless your key reaches more than one project; see below.
+  tr: |-
+    Üç değeri sorar, bir şey kaydetmeden önce API'ye karşı doğrular ve yalnızca sahibinin okuyabileceği izinlerle kullanıcı yapılandırma dizininize yazar. Bundan sonra makinedeki her konfigürasyon boş bir provider bloğuyla ve görünürde hiçbir kimlik bilgisi olmadan çalışır -- anahtarınız birden fazla projeye erişmiyorsa; aşağıya bakın.
+- en: |-
+    Or let Terraform ask, per configuration
+  tr: |-
+    Ya da konfigürasyon başına Terraform sorsun
+- en: |-
+    If your key reaches more than one project
+  tr: |-
+    Anahtarınız birden fazla projeye erişiyorsa
+- en: |-
+    An account can have several projects in a region. The provider then needs to be told which one this configuration manages, and does not start without it: the error lists the projects with their ids, and `configure` asks and prints the line too. Put it in the provider block:
+  tr: |-
+    Bir hesabın bir bölgede birden fazla projesi olabilir. Bu durumda provider'a bu konfigürasyonun hangisini yönettiği söylenmelidir; söylenmezse başlamaz: hata mesajı projeleri id'leriyle listeler, `configure` da sorup satırı gösterir. Onu provider bloğuna yazın:
+- en: |-
+    It goes in the configuration, not in the machine's configuration file, so that each folder can manage its own project. The provider switches the account's selected project to it, and the console shows that project too afterwards.
+  tr: |-
+    Makinenin yapılandırma dosyasına değil konfigürasyona yazılır; böylece her klasör kendi projesini yönetebilir. Provider hesabın seçili projesini buna geçirir ve konsol da sonrasında bu projeyi gösterir.
+- en: |-
+    project_id = "..." # only when your key reaches more than one project
+  tr: |-
+    project_id = "..." # yalnızca anahtarınız birden fazla projeye erişiyorsa
+- en: |-
+    `dtcloud_api_url` has a default, so Terraform does not ask for it: production, `https://console.dt.net.tr/api/v1`, which is also what the provider uses when `api_endpoint` is left out. Change it to work in another environment, such as a test environment.
+  tr: |-
+    `dtcloud_api_url` değişkeninin bir varsayılanı olduğu için Terraform onu sormaz: üretim ortamı, `https://console.dt.net.tr/api/v1`. Provider da `api_endpoint` verilmediğinde bu adresi kullanır. Test ortamı gibi başka bir ortamda çalışmak için değiştirin.
+- en: |-
+    The provider carries a `configure` command.
+  tr: |-
+    Provider'ın bir `configure` komutu vardır.
+- en: |-
+    The command is the provider binary itself, which Terraform downloads into the configuration's folder rather than onto your `PATH`, so typing `terraform-provider-dtcloud configure` alone ends in "command not found". Run `terraform init` in a folder whose `.tf` file declares the provider -- the `terraform` block from step 4 is enough -- then call the binary from there:
+  tr: |-
+    Komut provider'ın kendi dosyasıdır ve Terraform bu dosyayı `PATH`'inize değil, konfigürasyonun klasörüne indirir; bu yüzden yalnızca `terraform-provider-dtcloud configure` yazmak "command not found" hatasıyla biter. Provider'ı tanımlayan bir `.tf` dosyası olan bir klasörde -- 4. adımdaki `terraform` bloğu yeterlidir -- `terraform init` çalıştırın, ardından dosyayı oradan çağırın:
+- en: |-
+    For example, version 26.0.1 on Linux:
+  tr: |-
+    Örneğin Linux'ta 26.0.1 sürümü için:
+- en: |-
+    On Windows, in PowerShell:
+  tr: |-
+    Windows'ta, PowerShell'de:
+- en: |-
+    It is run once per machine, not once per configuration. Pass `-api-url` when your account is not on the default endpoint. A `terraform plan` without credentials also prints the full path to the command in its error.
+  tr: |-
+    Her konfigürasyon için değil, makine başına bir kez çalıştırılır. Hesabınız varsayılan adreste değilse `-api-url` verin. Kimlik bilgisi olmadan çalıştırılan bir `terraform plan` da hata mesajında komutun tam yolunu gösterir.
+- en: |-
+    Storing files: your first bucket (optional)
+  tr: |-
+    Dosya saklamak: ilk bucket'ınız (isteğe bağlı)
+- en: |-
+    Buckets live on the S3 object storage service, which has its own address and keys. Skip this section if you do not use it: nothing above needs it.
+  tr: |-
+    Bucket'lar, kendi adresi ve anahtarları olan S3 nesne depolama hizmetinde bulunur. Kullanmıyorsanız bu bölümü atlayın: yukarıdakilerin hiçbiri buna ihtiyaç duymaz.
+- en: |-
+    Give Terraform the keys through the environment, and the endpoint in the provider block:
+  tr: |-
+    Anahtarları Terraform'a ortam değişkenleriyle, adresi provider bloğunda verin:
+- en: |-
+    Describe a bucket and apply. Bucket names are shared by every account on the service, so give yours a name of your own, such as your organisation's:
+  tr: |-
+    Bir bucket tanımlayın ve apply edin. Bucket adları hizmetteki bütün hesaplar arasında ortaktır; bu yüzden size özgü bir ad verin, örneğin kuruluşunuzun adını taşıyan:
+- en: |-
+    Its `access_key`, `secret_key` and `endpoint` are what the application needs. The secret is kept in the state file, so keep that file private.
+  tr: |-
+    Uygulamanın ihtiyaç duyduğu değerler `access_key`, `secret_key` ve `endpoint`'tir. Gizli anahtar state dosyasında tutulur; bu yüzden o dosyayı gizli tutun.
+- en: |-
+    In the console, open **My Products**, select your S3 product, and go to its **Authentication Info** tab. Choose **Generate Access Key** and note the access key and the secret key -- it is shown only once. The endpoint is under **API Information** on the same tab.
+  tr: |-
+    Konsolda **My Products** sayfasını açın, S3 ürününüzü seçin ve **Authentication Info** sekmesine gidin. **Generate Access Key** seçeneğiyle bir anahtar oluşturun; erişim anahtarını ve gizli anahtarı not edin -- gizli anahtar yalnızca bir kez gösterilir. Adres aynı sekmede **API Information** altındadır.
+- en: |-
+    The key you generated is Terraform's own. A product allows two keys, so one is left for an application, which `dtcloud_s3_access_key` creates and revokes with the rest of the configuration:
+  tr: |-
+    Oluşturduğunuz anahtar Terraform'un kendi anahtarıdır. Bir ürün iki anahtara izin verir; bu yüzden bir uygulama için bir anahtar kalır ve `dtcloud_s3_access_key` onu konfigürasyonun geri kalanıyla birlikte oluşturur ve iptal eder:
+- en: |-
+    the S3 product's Product ID under My Products
+  tr: |-
+    My Products altındaki S3 ürününün Product ID değeri
+- en: |-
+    production; change it for another environment
+  tr: |-
+    üretim ortamı; başka bir ortam için değiştirin

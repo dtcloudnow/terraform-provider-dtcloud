@@ -3,6 +3,7 @@ package network_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -103,8 +104,17 @@ func (f *fakeNetworkAPI) create(w http.ResponseWriter, r *http.Request) {
 		AllocationPools []map[string]string `json:"allocation_pools"`
 		IPVersion       int                 `json:"ip_version"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	blob, _ := io.ReadAll(r.Body)
+	if err := json.Unmarshal(blob, &body); err != nil {
 		acctest.WriteJSON(w, http.StatusBadRequest, map[string]any{"errorMessage": "malformed body"})
+		return
+	}
+	// The create schema takes gateway_ip as a string only; unlike the subnet
+	// update, it has no way to say "no gateway".
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(blob, &raw)
+	if v, ok := raw["gateway_ip"]; ok && string(v) == "null" {
+		acctest.WriteJSON(w, http.StatusNotAcceptable, map[string]any{"errorMessage": `"gateway_ip" must be a string`})
 		return
 	}
 	// IP_address_management and name are required.
@@ -171,7 +181,7 @@ func (f *fakeNetworkAPI) details(w http.ResponseWriter, id string) {
 		conf["ipam"] = "Enabled"
 		out["subnets"] = map[string]any{
 			"id": n.subnet.ID, "subnetIpVersion": 4, "cidr": n.subnet.CIDR,
-			"gateway": n.subnet.Gateway, "dhcp": n.subnet.DHCP,
+			"gateway": nullIfEmpty(n.subnet.Gateway), "dhcp": n.subnet.DHCP,
 			"allocation_pools": n.subnet.AllocationPools,
 			"dnsServer":        n.subnet.DNS,
 		}
@@ -272,10 +282,23 @@ func (f *fakeNetworkAPI) updateSubnet(w http.ResponseWriter, r *http.Request, id
 	n.subnet.DHCP = body.EnableDHCP
 	n.subnet.DNS = body.DNSNameservers
 	n.subnet.AllocationPools = body.AllocationPools
-	if body.GatewayIP != "" {
-		n.subnet.Gateway = body.GatewayIP
+	// Omitted keeps the gateway; null removes it. The API validates null as
+	// absent but passes the body on, and Neutron reads it as "no gateway".
+	if v, ok := raw["gateway_ip"]; ok {
+		if string(v) == "null" {
+			n.subnet.Gateway = ""
+		} else {
+			n.subnet.Gateway = body.GatewayIP
+		}
 	}
 	acctest.WriteJSON(w, http.StatusOK, map[string]any{"id": n.subnet.ID})
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 func (f *fakeNetworkAPI) delete(w http.ResponseWriter, id string) {

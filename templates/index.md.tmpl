@@ -22,6 +22,19 @@ The provider talks to the DT Cloud API through the [`dt-go`](https://github.com/
 SDK -- the same SDK behind the [`dtctl`](https://docs.dtcloudnow.com/dtctl) command-line tool, so
 both tools see the same API and behave the same way.
 
+## Quick start
+
+1. In the DT Cloud console, create an API access key and secret key, and note your region id.
+2. Declare the provider in a configuration and run `terraform init`, which downloads the provider
+   into that folder.
+3. Save the credentials once with the provider's `configure` command -- the "Getting started" guide
+   shows how to run it from that folder -- or set the `DTCLOUD_*` environment variables listed under
+   "Authentication" below.
+4. Add `project_id` to the provider block if your key reaches more than one project, then run
+   `terraform apply`.
+
+The "Getting started" guide walks through a first machine step by step.
+
 ## What this provider manages
 
 | Resources | Data sources |
@@ -39,23 +52,29 @@ both tools see the same API and behave the same way.
 | `dtcloud_router` | `dtcloud_my_ip` |
 | `dtcloud_router_interface` | `dtcloud_elastic_ip` |
 | `dtcloud_router_static_route` | `dtcloud_elastic_ips` |
-| `dtcloud_lb` | `dtcloud_volume` |
-| `dtcloud_lb_listener` | `dtcloud_volumes` |
-| `dtcloud_lb_pool` | `dtcloud_volume_snapshots` |
-| `dtcloud_lb_member` | `dtcloud_storage_policies` |
-| `dtcloud_lb_health_monitor` | `dtcloud_snapshot` |
-| `dtcloud_lb_balancing_pool` | `dtcloud_snapshots` |
-| `dtcloud_image` | `dtcloud_router` |
-|  | `dtcloud_routers` |
-|  | `dtcloud_router_interfaces` |
-|  | `dtcloud_router_static_routes` |
-|  | `dtcloud_lb` |
+| `dtcloud_vpn` | `dtcloud_volume` |
+| `dtcloud_lb` | `dtcloud_volumes` |
+| `dtcloud_lb_listener` | `dtcloud_volume_snapshots` |
+| `dtcloud_lb_pool` | `dtcloud_storage_policies` |
+| `dtcloud_lb_member` | `dtcloud_snapshot` |
+| `dtcloud_lb_health_monitor` | `dtcloud_snapshots` |
+| `dtcloud_lb_balancing_pool` | `dtcloud_router` |
+| `dtcloud_image` | `dtcloud_routers` |
+| `dtcloud_kubernetes_cluster` | `dtcloud_router_interfaces` |
+| `dtcloud_kubernetes_node_group` | `dtcloud_router_static_routes` |
+| `dtcloud_s3_bucket` | `dtcloud_vpn` |
+| `dtcloud_s3_bucket_policy` | `dtcloud_vpns` |
+| `dtcloud_s3_access_key` | `dtcloud_lb` |
 |  | `dtcloud_lbs` |
 |  | `dtcloud_lb_vms` |
 |  | `dtcloud_lb_flavors` |
 |  | `dtcloud_image` |
 |  | `dtcloud_images` |
 |  | `dtcloud_image_versions` |
+|  | `dtcloud_kubernetes_versions` |
+|  | `dtcloud_kubernetes_cluster` |
+|  | `dtcloud_kubernetes_clusters` |
+|  | `dtcloud_kubernetes_kubeconfig` |
 |  | `dtcloud_flavors` |
 |  | `dtcloud_regions` |
 |  | `dtcloud_projects` |
@@ -71,14 +90,14 @@ Every page carries its own examples, behaviour notes and import instructions.
 ## Authentication
 
 Every request carries an access key and a secret key, and is scoped to one region. The provider
-takes each of `access_key`, `secret_key`, `api_endpoint` and `region_id` from the first source
-that supplies it:
+takes each of `access_key`, `secret_key`, `api_endpoint` and `region_id` from the first source that
+supplies it; `project_id` comes only from the first two, as "Projects" below explains:
 
 1. **The `provider` block.** Explicit and version-controlled. Never write the secret key as a
    literal here -- reference a `variable` with no default and Terraform will prompt for it, or
    put it in a gitignored `terraform.tfvars`.
 2. **Environment variables** -- `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`,
-   `DTCLOUD_REGION_ID`. The right answer in CI: they override the configuration file, so a build
+   `DTCLOUD_REGION_ID`, `DTCLOUD_PROJECT_ID`. The right answer in CI: they override the configuration file, so a build
    agent never silently inherits a developer's account.
 3. **The configuration file.** Anything still unset is read from `config.yaml` in this machine's
    configuration directory:
@@ -100,9 +119,133 @@ that supplies it:
    The file holds a secret key, so it must be owner-readable only. The provider tightens a
    too-permissive file at its own default path and warns about one elsewhere.
 
-The provider binary doubles as its own setup command: `terraform-provider-dtcloud configure`
-prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file
-with the right permissions. `-profile prod` writes a second account, selectable with the
-`profile` argument or `DTCLOUD_PROFILE`.
+An `api_endpoint` that none of them supplies is production, `https://console.dt.net.tr/api/v1`. Set it
+in any of them to work in another environment.
+
+The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary
+into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started"
+guide shows how to run it from there. It prompts for the access key, secret key and region,
+verifies them against the API before saving, and
+writes the file with the right permissions. When the key reaches more than one project it asks which
+one, and prints the `project_id` line for the provider block rather than saving it.
+`-profile <name>` saves a second account, selected with the `profile` argument or
+`DTCLOUD_PROFILE`.
+
+## Object storage (S3)
+
+The `dtcloud_s3_*` resources manage buckets on the S3 object storage service. They talk to the
+service's own endpoint with an S3 key rather than to the DT Cloud API, so they need settings of their
+own -- and a configuration without them needs none.
+
+1. Buy the S3 service in the console.
+2. Under **My Products**, open the S3 product's **Authentication Info** tab, choose **Generate Access
+   Key**, and note the keys; the secret key is shown once. The endpoint is under **API Information**.
+3. Give the endpoint in the provider's `s3` block and the keys in the environment:
+
+```terraform
+provider "dtcloud" {
+  s3 {
+    endpoint = "https://<object storage endpoint>"
+  }
+}
+```
+
+```sh
+export DTCLOUD_S3_ACCESS_KEY="..."
+export DTCLOUD_S3_SECRET_KEY="..."
+```
+
+Every value of the `s3` block can come from its environment variable instead: `DTCLOUD_S3_ENDPOINT`,
+`DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Buckets belong to the S3 service,
+not to a project, so `project_id` does not apply to them.
+
+`dtcloud_s3_access_key` creates keys for applications through the DT Cloud API and needs none of
+these settings. An account with more than one S3 service gives each further service a provider block
+of its own, with an `alias`, and names it on the buckets that belong there:
+
+```terraform
+provider "dtcloud" {
+  alias = "archive"
+  s3 {
+    endpoint   = "https://<archive service endpoint>"
+    access_key = var.archive_access_key
+    secret_key = var.archive_secret_key
+  }
+}
+
+resource "dtcloud_s3_bucket" "backups" {
+  provider = dtcloud.archive
+  name     = "acme-backups"
+}
+```
+
+## Projects
+
+An API key belongs to a user, and a user can reach several projects in a region. The API does not
+take a project with each request: it works in the one selected for the user -- the project the
+console shows, and the same one in every session of that user. A selection belonging to another
+region does not count; there the API uses the region's first project.
+
+* **`project_id` is required when the key reaches more than one project.** Without it the provider
+  refuses to start, rather than work in whichever project happens to be selected in the console --
+  which may be another one on the next run. The error lists the projects with their ids. With a
+  single project in the region `project_id` can be left out.
+* **The project belongs to the configuration, not to the machine.** Write `project_id` in the
+  `provider` block, next to the resources that live in it; in CI, `DTCLOUD_PROJECT_ID` works too.
+  It is never read from the configuration file, so that two configurations on one machine can work in
+  two projects, and one that forgets its `project_id` stops instead of landing in the other's
+  project. A `project_id` left in the file is reported, with the line to move.
+
+  ```terraform
+  # shop/main.tf
+  provider "dtcloud" {
+    project_id = "0123456789abcdef0123456789abcdef"
+  }
+
+  # reporting/main.tf
+  provider "dtcloud" {
+    project_id = "fedcba9876543210fedcba9876543210"
+  }
+  ```
+
+  To deploy one configuration into several projects, make `project_id` a variable and keep a
+  `.tfvars` file per project.
+* **Naming the project switches to it.** When the provider is configured it switches the user's
+  selection to `project_id` if another one is selected, and says so in a warning.
+* **The switch is the user's, not the run's.** The console shows the new project too, and it stays
+  selected after Terraform exits. Give Terraform an API key of its own -- one created for a separate
+  sub-user -- so that nobody's console moves under them, and nothing moves Terraform's.
+* **A run stops when the selection moves.** If the project is switched while Terraform runs -- in
+  the console, or by another configuration using the same key -- the provider stops sending requests
+  rather than send them to the other project. A change already on its way when the switch happens may
+  have been carried out in either project; the error names it, and the next run finds it if it went
+  to the configured one.
+* **One key works in one project at a time.** Two configurations with different `project_id` and
+  the same key cannot run at the same moment; one after the other is fine. The same goes for two
+  `provider` blocks (aliases) with different `project_id` in one configuration: each switches the
+  key's project, and the first one to notice stops. To work in two projects at once, give each
+  project its own sub-user and key, saved as profiles with `configure -profile`, and name the profile
+  in each `provider` block:
+
+  ```terraform
+  provider "dtcloud" {
+    alias      = "shop"
+    profile    = "shop"
+    project_id = "0123456789abcdef0123456789abcdef"
+  }
+
+  provider "dtcloud" {
+    alias      = "reporting"
+    profile    = "reporting"
+    project_id = "fedcba9876543210fedcba9876543210"
+  }
+  ```
+* **Every resource records its project.** A resource created in one project is refused by a run
+  configured for another, instead of being looked for there, found missing and built again. To move a
+  configuration to another project, destroy it in the old one first, or `terraform state rm` what is
+  meant to stay behind. A resource with no recorded project -- from a state written by 26.0.0, or
+  being imported -- gets the run's project the first time it is read there. If it is not found and
+  the key reaches other projects, the run stops instead of planning to build it again: it may live in
+  one of them. Set `project_id` to the right one, or `terraform state rm` it if it was deleted.
 
 {{ .SchemaMarkdown | trimspace }}

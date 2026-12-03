@@ -1,0 +1,40 @@
+- en: |-
+    Manages the access policy of an object storage (S3) bucket.
+  tr: |-
+    Bir nesne depolama (S3) bucket'ının erişim politikasını yönetir.
+- en: |-
+    A bucket has one policy, so this resource is the whole of it. Like the bucket it is reached with the provider's `s3` settings.
+  tr: |-
+    Bir bucket'ın tek bir politikası vardır; bu kaynak onun tamamıdır. Bucket gibi buna da provider'ın `s3` ayarlarıyla erişilir.
+- en: |-
+    Anyone may read what is under public/ in the assets bucket.
+  tr: |-
+    assets bucket'ında public/ altındakileri herkes okuyabilir.
+- en: |-
+    Name of the bucket the policy applies to.
+  tr: |-
+    Politikanın uygulandığı bucket'ın adı.
+- en: |-
+    The policy document, in the S3 bucket policy language. Write it with `jsonencode()`; differences of layout alone are not changes.
+  tr: |-
+    S3 bucket politika dilinde politika belgesi. `jsonencode()` ile yazın; yalnızca biçim farkları değişiklik sayılmaz.
+- en: |-
+    **The policy changes in place.** A new `bucket` moves the policy to another bucket.
+  tr: |-
+    **Politika yerinde değişir.** Yeni bir `bucket`, politikayı başka bir bucket'a taşır.
+- en: |-
+    **Layout is not a change.** The document is compared by meaning, so spacing and key order alone plan nothing.
+  tr: |-
+    **Biçim değişiklik değildir.** Belge anlamına göre karşılaştırılır; bu yüzden yalnızca boşluk ve anahtar sırası hiçbir şey planlamaz.
+- en: |-
+    **Removing the resource removes the policy**, and leaves the bucket as it is.
+  tr: |-
+    **Kaynağı kaldırmak politikayı kaldırır** ve bucket'ı olduğu gibi bırakır.
+- en: |-
+    `create`, `update` and `delete` each default to 5 minutes.
+  tr: |-
+    `create`, `update` ve `delete` her biri varsayılan olarak 5 dakikadır.
+- en: |-
+    A bucket has one policy, imported by the bucket's name.
+  tr: |-
+    Bir bucket'ın tek bir politikası vardır ve bucket'ın adıyla import edilir.

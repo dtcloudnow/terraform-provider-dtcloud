@@ -2,6 +2,8 @@ package image
 
 import (
 	"context"
+	"fmt"
+	"github.com/hashicorp/go-cty/cty"
 	"regexp"
 	"time"
 
@@ -13,18 +15,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-// ResourceDtcloudImage manages a disk image captured from a volume.
-//
-// An image is created by asking a volume to become one, not by uploading a local
-// file: the upload endpoint answers 403 for customer accounts. Build the
-// contents by making a volume, then capture it.
-//
-// In place: name, os_distro, min_disk and visibility. Everything else is
-// ForceNew — nothing replaces the data of an existing image.
-//
-// `visibility = "public"` is refused, and `protected` is not exposed: it is
-// accepted at create time but cannot be cleared, which would leave the resource
-// impossible to destroy.
+// ResourceDtcloudImage manages an image captured from a volume (file upload is
+// not available to customers). name, os_distro, min_disk and visibility change
+// in place; the rest is ForceNew. Public visibility is refused, and protected
+// is not exposed because it cannot be cleared, which would block destroy.
 func ResourceDtcloudImage() *schema.Resource {
 	s := map[string]*schema.Schema{
 		"name": {
@@ -40,13 +34,24 @@ func ResourceDtcloudImage() *schema.Resource {
 		},
 		"source_volume_id": {
 			Type:         schema.TypeString,
-			Required:     true,
+			Optional:     true,
 			ForceNew:     true,
+			ExactlyOneOf: []string{"source_volume_id", "source_snapshot_id"},
 			ValidateFunc: validation.IsUUID,
 			Description: "Volume to capture. Its contents at the moment of the call become the " +
 				"image; later writes to the volume do not reach it. The volume survives, and " +
 				"the image outlives it. There is no endpoint that replaces the data of an " +
 				"existing image, so pointing this at another volume builds a new one.",
+		},
+		"source_snapshot_id": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ExactlyOneOf: []string{"source_volume_id", "source_snapshot_id"},
+			ValidateFunc: validation.IsUUID,
+			Description: "Snapshot to build the image from, instead of a volume. The platform " +
+				"chooses the file format itself, so `disk_format` and `container_format` are not " +
+				"accepted alongside it. Changing this builds a new image.",
 		},
 		"container_format": {
 			Type:         schema.TypeString,
@@ -59,10 +64,11 @@ func ResourceDtcloudImage() *schema.Resource {
 		},
 		"disk_format": {
 			Type:         schema.TypeString,
-			Required:     true,
+			Optional:     true,
 			ForceNew:     true,
 			ValidateFunc: validation.NoZeroValues,
-			Description: "Format of the file, such as `qcow2` or `iso`. The accepted values come " +
+			Description: "Format of the file, such as `qcow2` or `iso`. Required with `source_volume_id`, " +
+				"not accepted with `source_snapshot_id`. The accepted values come " +
 				"from the platform's own configuration rather than from a list in the provider, " +
 				"so an unsupported one is refused by the API during apply. Not the same thing " +
 				"as the `type` attribute, which is a display category derived from it.",
@@ -122,6 +128,13 @@ func ResourceDtcloudImage() *schema.Resource {
 		},
 		Schema: s,
 
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+			if d.Id() != "" {
+				return nil
+			}
+			return checkFormatsForSource(d.GetRawConfig())
+		},
+
 		Timeouts: &schema.ResourceTimeout{
 			// Create covers waiting for the volume, the capture and the copy that
 			// follows it, which scales with the size of the volume.
@@ -136,6 +149,9 @@ func resourceDtcloudImageCreate(ctx context.Context, d *schema.ResourceData, met
 	client := meta.(*config.CombinedConfig).DTClient()
 
 	name := d.Get("name").(string)
+	if snapshotID := d.Get("source_snapshot_id").(string); snapshotID != "" {
+		return createImageFromSnapshot(ctx, d, meta, client, name, snapshotID)
+	}
 	volumeID := d.Get("source_volume_id").(string)
 
 	// The capture is refused unless the volume is `available`, and one already
@@ -189,6 +205,10 @@ func resourceDtcloudImageCreate(ctx context.Context, d *schema.ResourceData, met
 // applyImageOverrides patches the fields the capture cannot take, but only when
 // the configuration actually set them - left out, they keep what was inherited.
 func applyImageOverrides(ctx context.Context, d *schema.ResourceData, client *dtgo.Client) diag.Diagnostics {
+	current, _, err := client.Image.GetImageDetails(ctx, d.Id(), nil)
+	if err != nil {
+		return diag.Errorf("Error reading the captured image %q: %s", d.Id(), err)
+	}
 	overrides := []struct {
 		key   string
 		path  string
@@ -202,7 +222,11 @@ func applyImageOverrides(ctx context.Context, d *schema.ResourceData, client *dt
 		if _, set := d.GetOkExists(o.key); !set {
 			continue
 		}
-		params := dtgo.PerformImageActionParams{Op: "replace", Path: o.path, Value: o.value}
+		op := "replace"
+		if o.key == "os_distro" {
+			op = patchOp(current.OsDistro)
+		}
+		params := dtgo.PerformImageActionParams{Op: op, Path: o.path, Value: o.value}
 		if _, err := client.Image.PerformImageAction(ctx, d.Id(), params, nil); err != nil {
 			return diag.Errorf("Error setting %s on the captured image %q: %s", o.key, d.Id(), err)
 		}
@@ -237,10 +261,8 @@ func resourceDtcloudImageRead(ctx context.Context, d *schema.ResourceData, meta 
 		d.Set("min_disk", minDisk)
 	}
 
-	// disk_format and container_format are absent from every read endpoint, so
-	// they keep whatever the configuration last set. After an import they are
-	// empty and the first plan wants to replace the image to "fix" that, which
-	// is why the lifecycle test ignores them on import.
+	// disk_format and container_format are never reported, so they keep the
+	// configured values; after an import they are empty.
 
 	setImageAttributes(d, details)
 
@@ -267,7 +289,12 @@ func resourceDtcloudImageUpdate(ctx context.Context, d *schema.ResourceData, met
 		if !d.HasChange(u.key) {
 			continue
 		}
-		params := dtgo.PerformImageActionParams{Op: "replace", Path: u.path, Value: u.value}
+		op := "replace"
+		if u.key == "os_distro" {
+			old, _ := d.GetChange("os_distro")
+			op = patchOp(old.(string))
+		}
+		params := dtgo.PerformImageActionParams{Op: op, Path: u.path, Value: u.value}
 		if _, err := client.Image.PerformImageAction(ctx, d.Id(), params, nil); err != nil {
 			return diag.Errorf("Error updating %s on image %q: %s", u.key, d.Id(), err)
 		}
@@ -314,4 +341,75 @@ func resourceDtcloudImageDelete(ctx context.Context, d *schema.ResourceData, met
 
 	d.SetId("")
 	return nil
+}
+
+// createImageFromSnapshot lets the platform build the image in the background
+// (snapshot to volume, capture, delete). It answers with no id, so the image is
+// found by the ids that were not there before.
+func createImageFromSnapshot(ctx context.Context, d *schema.ResourceData, meta interface{}, client *dtgo.Client, name, snapshotID string) diag.Diagnostics {
+	before, err := imageIDs(ctx, client)
+	if err != nil {
+		return diag.Errorf("Error listing images before building one from snapshot %q: %s", snapshotID, err)
+	}
+	if _, err := client.Snapshot.CreateImageFromSnapshot(ctx, snapshotID, name, nil); err != nil {
+		return diag.Errorf("Error building image %q from snapshot %q: %s", name, snapshotID, err)
+	}
+
+	id, err := findCapturedImage(ctx, client, name, before, d.Timeout(schema.TimeoutCreate))
+	if err != nil {
+		return diag.Errorf("Error finding the image built from snapshot %q: %s\n\n"+
+			"The request itself was accepted, so an image named %q may well exist; it is not "+
+			"in Terraform's state and has to be imported or removed by hand.", snapshotID, err, name)
+	}
+	d.SetId(id)
+
+	if err := waitForImage(ctx, client, id, d.Timeout(schema.TimeoutCreate), nil); err != nil {
+		return diag.Errorf("Error waiting for image %q to become active: %s", id, err)
+	}
+	if diags := applyImageOverrides(ctx, d, client); diags != nil {
+		return diags
+	}
+	// The platform makes every such image private; anything else is applied here.
+	if visibility := d.Get("visibility").(string); visibility != "private" {
+		params := dtgo.PerformImageActionParams{Op: "replace", Path: "/visibility", Value: visibility}
+		if _, err := client.Image.PerformImageAction(ctx, id, params, nil); err != nil {
+			return diag.Errorf("Error setting visibility on image %q: %s", id, err)
+		}
+		if err := waitForImage(ctx, client, id, d.Timeout(schema.TimeoutCreate), func(img dtgo.GetImageDetails) bool {
+			return img.Visibility == visibility
+		}); err != nil {
+			return diag.Errorf("Error waiting for image %q to become %s: %s", id, visibility, err)
+		}
+	}
+
+	return resourceDtcloudImageRead(ctx, d, meta)
+}
+
+// checkFormatsForSource reads the raw configuration: container_format has a
+// default, so d.Get cannot tell whether it was written.
+func checkFormatsForSource(raw cty.Value) error {
+	if raw.IsNull() || !raw.IsKnown() {
+		return nil
+	}
+	snapshot := raw.GetAttr("source_snapshot_id")
+	fromSnapshot := !snapshot.IsNull()
+	diskFormat := raw.GetAttr("disk_format")
+	switch {
+	case fromSnapshot && !diskFormat.IsNull():
+		return fmt.Errorf("disk_format cannot be set with source_snapshot_id: the platform chooses the format of an image built from a snapshot")
+	case fromSnapshot && !raw.GetAttr("container_format").IsNull():
+		return fmt.Errorf("container_format cannot be set with source_snapshot_id: the platform chooses the format of an image built from a snapshot")
+	case !fromSnapshot && diskFormat.IsNull():
+		return fmt.Errorf("disk_format is required with source_volume_id")
+	}
+	return nil
+}
+
+// patchOp picks the operation for os_distro, an image property: `replace` fails
+// when the image has none (e.g. built from a blank volume), so `add` is used.
+func patchOp(current string) string {
+	if current == "" {
+		return "add"
+	}
+	return "replace"
 }

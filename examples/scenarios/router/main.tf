@@ -6,20 +6,27 @@ terraform {
   }
 }
 
-# Credentials, region and endpoint come from the environment. `api_endpoint` is
-# required: the provider will not guess which environment to build in.
+# Credentials, region and endpoint come from the environment, or from running
+# `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_API_URL=<your DT Cloud API base URL, ending in /api/v1>
-#   export DTCLOUD_REGION_ID=<region/server id>
+#   export DTCLOUD_API_URL=https://console.dt.net.tr/api/v1   # production; change it for another environment
+#   export DTCLOUD_REGION_ID=<region id>
 #
-# Or run `terraform-provider-dtcloud configure` once and drop them all.
-provider "dtcloud" {}
+# project_id is required when the key reaches more than one project in the
+# region; the provider's error lists them.
+variable "project_id" {
+  type    = string
+  default = null
+}
 
-# There is no way to ask the platform which network is the external one: the
-# network list carries no such flag, and a region can hold several physical
-# networks of which only one is routable. So this has to be given, not guessed.
-# An existing router names it: `dtcloud_routers` reports it as external_network.
+provider "dtcloud" {
+  project_id = var.project_id
+}
+
+# The platform does not flag which network is external, and a region can have
+# several physical ones, so it must be given. dtcloud_routers reports an
+# existing router's external_network.
 variable "external_network_id" {
   type        = string
   description = "ID of the external network the router's gateway sits on. Required; ask your operator or read it off an existing router."

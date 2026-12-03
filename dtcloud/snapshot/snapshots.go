@@ -1,12 +1,6 @@
-// Package snapshot implements the dtcloud_snapshot resource and its data
-// sources.
-//
-// A snapshot is a point-in-time copy of a volume. It never moves, so volume_id
-// is ForceNew; only name and description change in place.
-//
-// Two API behaviours shape it: the storage policy is reported as a volume type
-// id where the rest of the provider uses names, and an update is acknowledged
-// before it is applied, so waits compare the value rather than the status.
+// Package snapshot implements dtcloud_snapshot and its data sources. The
+// storage policy is reported as a volume type id, and updates are acknowledged
+// before they apply, so waits compare the value.
 package snapshot
 
 import (
@@ -114,7 +108,7 @@ func waitForSnapshot(ctx context.Context, client *dtgo.Client, id string, timeou
 		// accepted and the snapshot leaving `available` cannot end the wait.
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -145,7 +139,7 @@ func waitForSnapshotGone(ctx context.Context, client *dtgo.Client, id string, ti
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -165,16 +159,16 @@ func snapshotAttributesSchema() map[string]*schema.Schema {
 				"resized; it is as large as the volume was when it was taken.",
 		},
 		"volume_type_id": {
-			Type:     schema.TypeString,
-			Computed: true,
-			Description: "ID of the volume type backing the snapshot, as the snapshots endpoint " +
-				"reports it. `storage_policy` is the same thing by name.",
+			Type:        schema.TypeString,
+			Computed:    true,
+			Description: "ID of the snapshot's volume type. `storage_policy` is the same thing by name.",
 		},
 		"storage_policy": {
 			Type:     schema.TypeString,
 			Computed: true,
-			Description: "Name of the storage policy backing the snapshot, resolved from " +
-				"`volume_type_id`. Empty if the storage-policies endpoint could not be read.",
+			Description: "Name of the snapshot's storage policy, resolved from `volume_type_id`. The " +
+				"`dtcloud_snapshot` resource records it once, when the snapshot is created or imported, so a later " +
+				"retype of the source volume does not change it. Empty if the storage-policies endpoint could not be read.",
 		},
 		"progress": {
 			Type:     schema.TypeString,
@@ -206,8 +200,13 @@ func snapshotAttributesSchema() map[string]*schema.Schema {
 func setSnapshotAttributes(ctx context.Context, d *schema.ResourceData, conf *config.CombinedConfig, s dtgo.GetSnapshotDetails) {
 	d.Set("status", s.Snapshot.Status)
 	d.Set("size", s.Snapshot.Size)
-	d.Set("volume_type_id", s.Snapshot.VolumeTypeID)
-	d.Set("storage_policy", resolveStoragePolicy(ctx, conf, s.Snapshot.VolumeTypeID))
+	// The policy the snapshot was taken on. The platform reports the source
+	// volume's current one, which moves when that volume is retyped; a volume
+	// restored with this value would then be retyped too. So it is recorded once.
+	if d.Get("volume_type_id").(string) == "" {
+		d.Set("volume_type_id", s.Snapshot.VolumeTypeID)
+		d.Set("storage_policy", resolveStoragePolicy(ctx, conf, s.Snapshot.VolumeTypeID))
+	}
 	d.Set("progress", s.Snapshot.OsExtendedSnapshotAttributesProgress)
 	d.Set("project_id", s.Snapshot.OsExtendedSnapshotAttributesProjectID)
 	d.Set("created_at", s.Snapshot.CreatedAt)

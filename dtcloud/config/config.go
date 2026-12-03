@@ -4,13 +4,21 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	dtgo "github.com/dtcloudnow/dt-go/v26"
+	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 )
+
+// DefaultAPIEndpoint is the production API, used when no endpoint is given.
+// Other environments set api_endpoint, DTCLOUD_API_URL or the file's base_url.
+const DefaultAPIEndpoint = "https://console.dt.net.tr/api/v1"
 
 // Config holds the raw provider-level settings from the Terraform provider block
 // or their environment fallbacks, plus where to look for the configuration file.
@@ -19,10 +27,16 @@ type Config struct {
 	SecretKey   string
 	APIEndpoint string
 	RegionID    string
+	// ProjectID comes from the provider block or DTCLOUD_PROJECT_ID, never from
+	// the configuration file; see project.go.
+	ProjectID string
 
 	// Both may be empty; see file.go for the defaults.
 	ConfigFile string
 	Profile    string
+
+	// S3 is optional; see s3.go.
+	S3 S3Settings
 }
 
 // CombinedConfig is passed to every CRUD function as `meta`. It wraps the
@@ -30,27 +44,44 @@ type Config struct {
 type CombinedConfig struct {
 	client *dtgo.Client
 
+	// project is the project the run works in, settled at configure time, and
+	// otherProjects the key's other projects in the region.
+	project       Project
+	otherProjects []Project
+	// ProjectWarnings explain the project choice; the provider surfaces them.
+	ProjectWarnings []string
+
 	policiesOnce sync.Once
 	policies     map[string]string
 
 	locksMu sync.Mutex
 	locks   map[string]*sync.Mutex
+
+	s3Settings S3Settings
+	s3Once     sync.Once
+	s3Client   *s3.Client
+	s3Err      error
+
+	s3KeysMu sync.Mutex
+	s3Keys   map[string]bool
 }
 
 // DTClient returns the underlying dt-go API client.
 func (c *CombinedConfig) DTClient() *dtgo.Client { return c.client }
 
-// Lock serialises the resources that share a key, and Unlock releases it.
+// Project returns the project the run works in. Empty when it could not be
+// read; see selectProject.
+func (c *CombinedConfig) Project() Project { return c.project }
+
+// OtherProjects returns the key's other projects in the region: empty when it
+// reaches only the one the run works in.
+func (c *CombinedConfig) OtherProjects() []Project { return c.otherProjects }
+
+// Lock serialises the resources that share a key; Unlock releases it.
 //
-// Some endpoints apply a change by reading a list, editing it and writing the
-// whole list back. Two resources acting on the same parent at the same time
-// both read the old list, and the second write undoes the first — Terraform
-// applies up to ten resources in parallel by default, so this is the ordinary
-// case rather than a rare one. Resources built on such an endpoint take this
-// lock on the parent's id for the whole read-modify-write.
-//
-// The key is a caller's choice; use one that names the object being rewritten,
-// such as the router id behind a static route.
+// Some endpoints change a list by reading it and writing it back whole, so two
+// parallel writers on the same parent lose one change. Lock the parent's id
+// (e.g. the router behind a static route) for the whole read-modify-write.
 func (c *CombinedConfig) Lock(key string) {
 	c.mutexFor(key).Lock()
 }
@@ -87,13 +118,13 @@ func (c *CombinedConfig) StoragePolicyNames(ctx context.Context) map[string]stri
 	return c.policies
 }
 
-// Client validates the configuration and builds an authenticated dt-go client.
-// Values resolve highest-first: provider block, environment, configuration file.
-// Access key, secret key and region are all mandatory. Warnings are returned
-// rather than logged, for the caller to surface.
+// Client validates the configuration and builds the dt-go client. Values
+// resolve provider block, then environment, then configuration file. Warnings
+// are returned for the caller to surface.
 func (c *Config) Client() (client *CombinedConfig, warnings []string, err error) {
 	accessKey, secretKey := c.AccessKey, c.SecretKey
 	endpoint, regionID := c.APIEndpoint, c.RegionID
+	projectID := c.ProjectID
 
 	// Only consulted when something is still missing, so a fully specified
 	// provider block never depends on the home directory.
@@ -110,6 +141,13 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 		secretKey = firstNonEmpty(secretKey, values.SecretKey)
 		endpoint = firstNonEmpty(endpoint, values.APIEndpoint)
 		regionID = firstNonEmpty(regionID, values.RegionID)
+		if values.IgnoredProjectID != "" && projectID == "" {
+			warnings = append(warnings, fmt.Sprintf(
+				"%s sets project_id, which is not read from there: the project belongs to the Terraform "+
+					"configuration, so that each configuration on this machine can work in its own project. "+
+					"Move it to the provider block:\n\n  provider \"dtcloud\" {\n    project_id = %q\n  }",
+				resolved, values.IgnoredProjectID))
+		}
 	}
 
 	if accessKey == "" || secretKey == "" {
@@ -120,7 +158,8 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 				"     It prompts, checks the credentials against the API, and writes\n"+
 				"     %s\n\n"+
 				"  2. Export them, which is what CI should do:\n\n"+
-				"       DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_REGION_ID, DTCLOUD_API_URL\n\n"+
+				"       DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_REGION_ID, and\n"+
+				"       DTCLOUD_API_URL for an environment other than production\n\n"+
 				"  3. Put them in the provider block, ideally through variables so they stay\n"+
 				"     out of version control.",
 			setupCommand(), path)
@@ -134,20 +173,8 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 			path, setupCommand())
 	}
 
-	// Required, and deliberately so. Left empty the SDK falls back to a built-in
-	// address, which means a configuration that simply forgot the endpoint still
-	// builds a working client — pointed at whichever environment that default
-	// names. Nothing fails, so the mistake surfaces much later as resources that
-	// cannot be found in the console. Refusing here removes the guess entirely:
-	// the environment is always something the configuration said out loud.
 	if endpoint == "" {
-		return nil, warnings, fmt.Errorf(
-			"`api_endpoint` must be set. It decides which environment every resource is\n"+
-				"created in, so the provider will not infer it. Set it in the provider block,\n"+
-				"export DTCLOUD_API_URL, add `base_url` under `api` in %s, or run:\n\n"+
-				"    %s\n\n"+
-				"which records the endpoint it verified your credentials against.",
-			path, setupCommand())
+		endpoint = DefaultAPIEndpoint
 	}
 
 	opts := []dtgo.ClientOpt{
@@ -155,13 +182,26 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 		dtgo.SetBaseURL(endpoint),
 	}
 
-	dtClient, err := dtgo.New(http.DefaultClient, opts...)
+	guard := &projectGuard{
+		base:    http.DefaultTransport,
+		listURL: strings.TrimRight(endpoint, "/") + "/openstack/projects?serverId=" + url.QueryEscape(regionID),
+		headers: http.Header{"x-api-access-key": {accessKey}, "x-api-secret-key": {secretKey}},
+		recheck: wait.Pace(recheckAfter),
+	}
+	dtClient, err := dtgo.New(&http.Client{Transport: guard}, opts...)
 	if err != nil {
 		return nil, warnings, fmt.Errorf("failed to initialize dt-go client: %w", err)
 	}
 	dtClient.ServerId = regionID
 
-	return &CombinedConfig{client: dtClient}, warnings, nil
+	sel, err := selectProject(context.Background(), dtClient, strings.TrimSpace(projectID))
+	if err != nil {
+		return nil, warnings, err
+	}
+	guard.pin = sel.pin
+	guard.verified = time.Now()
+
+	return &CombinedConfig{client: dtClient, project: sel.project, otherProjects: sel.others, ProjectWarnings: sel.warnings, s3Settings: c.S3}, warnings, nil
 }
 
 // setupCommand renders how to invoke this binary's setup command. The absolute

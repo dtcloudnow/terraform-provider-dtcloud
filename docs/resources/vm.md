@@ -24,7 +24,7 @@ resource "dtcloud_vm" "web" {
   flavor_id = data.dtcloud_flavors.small.flavors[0].id
   state     = "running"
 
-  key_name  = dtcloud_ssh_key.deploy.name
+  key_name = dtcloud_ssh_key.deploy.name
   # Written as it should reach the guest; the provider base64-encodes it, which is
   # the only form the API accepts. Encoding it here too would double-encode it.
   user_data = file("${path.module}/cloud-init.yaml")
@@ -48,7 +48,7 @@ resource "dtcloud_vm" "web" {
     device_type           = "disk"
     destination_type      = "volume"
     uuid                  = var.image_id
-    volume_type           = "standard"
+    volume_type           = data.dtcloud_storage_policies.available.policies[0].name
     delete_on_termination = true
   }
 }
@@ -98,6 +98,7 @@ allocates it. The addresses actually assigned are reported back into the `networ
 - `metadata` (Map of String) Metadata the platform attaches to the instance, e.g. ha_enabled.
 - `network_interface` (List of Object) Network interfaces currently attached to the VM. (see [below for nested schema](#nestedatt--network_interface))
 - `primary_ip` (String) Convenience shortcut: the primary IP of the first public interface, falling back to the first interface with an address.
+- `project_id` (String) ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
 - `ram` (String) Memory as reported by the API, e.g. "512 MB".
 - `ssh_key` (String) Name of the SSH key injected into the VM.
 - `status` (String) Current power/provisioning state, e.g. ACTIVE, SHUTOFF, ERROR.
@@ -116,11 +117,11 @@ Required:
 - `device_type` (String) One of: cdrom, disk. Changing this forces a new resource to be created.
 - `source_type` (String) Where the device comes from. One of: blank, image, volume, backup. Changing this forces a new resource to be created.
 - `volume_size` (Number) Size in GB (1-8192). Can be increased in place; decreasing is not supported.
-- `volume_type` (String) Storage policy / volume type the disk is created on. Can be changed in place.
 
 Optional:
 
 - `uuid` (String) ID of the source image, volume or backup. Omitted for blank devices. Changing this forces a new resource to be created.
+- `volume_type` (String) Storage policy / volume type the disk is created on. Required unless source_type is `volume`, where the existing volume keeps its own. Can be changed in place.
 
 
 <a id="nestedblock--network"></a>
@@ -219,6 +220,41 @@ Read-Only:
   and returns it to the configured `state`. In a plan, the resize that power-cycles the machine is the
   one where `status` also shows as known after apply, and the apply warns that the machine was
   restarted.
+* **Booting from an existing volume.** With `source_type = "volume"`, `uuid` is the volume and
+  `volume_type` is left out: the volume already has one, and the platform refuses it in the request.
+  Set `delete_on_termination = false` to keep the volume when the machine goes.
+* **Credentials.** One of `key_name`, `user_data` or `script` is required, since nothing else puts a
+  way in onto the guest. An install from an ISO — a `block_device` with `device_type = "cdrom"` —
+  is the exception: the installer runs on the console.
+* **Installing from an ISO, the disk boots first.** Give the blank disk `boot_index = 0` and the
+  cdrom `boot_index = 1`: the empty disk has nothing to boot, so the machine starts the installer, and
+  once the system is installed it boots from the disk. The platform does not build a machine whose
+  cdrom has `boot_index = 0` — it ends in `ERROR` with "Exhausted all hosts available".
+
+  ```terraform
+  block_device {
+    boot_index            = 0
+    source_type           = "blank"
+    device_type           = "disk"
+    destination_type      = "volume"
+    volume_size           = 64
+    volume_type           = "General SSD"
+    delete_on_termination = true
+  }
+  block_device {
+    boot_index            = 1
+    source_type           = "image"
+    device_type           = "cdrom"
+    destination_type      = "volume"
+    uuid                  = data.dtcloud_images.iso.images[0].id
+    volume_size           = 10
+    volume_type           = "General SSD"
+    delete_on_termination = true
+  }
+  ```
+* **A delete waits for the machine to settle.** A machine in the middle of a build, a reboot, a
+  migration or a resize waiting for confirmation is not deleted until that is over; the platform
+  treats a delete that lands mid-transition as something else.
 * **Growing a disk does not grow the filesystem.** After `volume_size` increases, extend the partition
   and the filesystem inside the guest (`growpart` and `resize2fs`, or your filesystem's equivalent);
   the apply warns about it. `volume_size` cannot be decreased.
@@ -227,9 +263,11 @@ Read-Only:
   configured statically. Renew the lease or reboot; the apply warns about it.
 * **`port_security_enabled` has no default.** Left unset it is not sent, and the network decides. It
   cannot be `false` while `security_groups` is set on the same block.
-* **Extra disks are matched by size and storage policy.** Beyond the boot disk the platform reports no
-  order, so a `block_device` change is refused when two attached volumes look the same. Manage such
-  disks with `dtcloud_vm_volume_attachment`.
+* **Disks are matched by size and storage policy.** The platform's order of a machine's volumes
+  cannot be relied on — an ISO install lists its disks before its cdrom, whichever boots — so each
+  `block_device` is matched to the one volume with its size and storage policy. Only the boot disk
+  falls back to the first volume listed. A `block_device` change is refused when two attached volumes
+  look the same; manage such disks with `dtcloud_vm_volume_attachment`.
 * **What drift Terraform can see.** `name`, `flavor_id`, `state`, `key_name`, `enable_hot_plug`, the
   `network` blocks and the size, storage policy and delete-on-termination setting of each
   `block_device` are read back. `user_data`, `script` and `is_gpu_image` are not reported by any

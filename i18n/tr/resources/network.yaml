@@ -19,10 +19,6 @@
   tr: |-
     Ağın adı. Yerinde değiştirilebilir.
 - en: |-
-    Address ranges the subnet allocates from. The platform picks a sensible default when omitted.
-  tr: |-
-    Alt ağın adres ayırdığı aralıklar. Verilmezse platform makul bir varsayılan seçer.
-- en: |-
     IPv4 range for the subnet, e.g. 10.0.0.0/24. Required when ipam_enabled is true, and rejected when it is false.
   tr: |-
     Alt ağ için IPv4 aralığı, örn. 10.0.0.0/24. ipam_enabled true olduğunda zorunludur, false olduğunda reddedilir.
@@ -51,22 +47,6 @@
   tr: |-
     Alt ağın kimliği; ipam_enabled false ise boş.
 - en: |-
-    Last address in the range.
-  tr: |-
-    Aralıktaki son adres.
-- en: |-
-    First address in the range.
-  tr: |-
-    Aralıktaki ilk adres.
-- en: |-
-    **`ipam_enabled` is one flag doing two jobs.** It becomes the network's port security setting, and it decides whether a subnet exists at all. With it off there is no subnet, so `cidr`, `gateway_ip`, `dns_nameservers`, `allocation_pools` and `enable_dhcp = false` have nothing to apply to, and setting any of them is refused at plan time.
-  tr: |-
-    **`ipam_enabled` iki iş yapan tek bir bayraktır.** Ağın bağlantı noktası güvenliği ayarı olur ve bir alt ağın var olup olmadığına karar verir. Kapalıyken alt ağ yoktur; bu yüzden `cidr`, `gateway_ip`, `dns_nameservers`, `allocation_pools` ve `enable_dhcp = false` uygulanacak bir şey bulamaz ve herhangi birinin ayarlanması plan aşamasında reddedilir.
-- en: |-
-    **What changes in place.** `name`, and the subnet's `gateway_ip`, `enable_dhcp`, `dns_nameservers` and `allocation_pools`. `ipam_enabled` and `cidr` force a new network: neither the subnet's address range nor its existence can be changed afterwards.
-  tr: |-
-    **Yerinde değişenler.** `name` ve alt ağın `gateway_ip`, `enable_dhcp`, `dns_nameservers` ve `allocation_pools` değerleri. `ipam_enabled` ve `cidr` yeni bir ağ gerektirir: alt ağın adres aralığı da, var olup olmaması da sonradan değiştirilemez.
-- en: |-
     **Subnet edits send the complete set.** The subnet endpoint requires `enable_dhcp`, `dns_nameservers` and `allocation_pools` together, so changing one of them sends all four subnet settings, `gateway_ip` included. A change made outside Terraform to one of them is overwritten the next time any of them changes here.
   tr: |-
     **Alt ağ düzenlemeleri tüm değerleri birlikte gönderir.** Alt ağ uç noktası `enable_dhcp`, `dns_nameservers` ve `allocation_pools` değerlerini birlikte ister; bu yüzden birini değiştirmek, `gateway_ip` dahil dört alt ağ ayarının hepsini gönderir. Bunlardan birinde Terraform dışında yapılan bir değişiklik, burada herhangi biri bir sonraki değiştiğinde üzerine yazılır.
@@ -86,3 +66,51 @@
     Everything is read back, the subnet settings included, so a plan straight after an import is empty when the configuration matches the network.
   tr: |-
     Alt ağ ayarları dahil her şey geri okunur; bu yüzden yapılandırma ağla eşleştiğinde içe aktarmanın hemen ardından gelen plan boştur.
+- en: |-
+    A network nothing is routed to: no gateway, so machines on it get no default route. Leaving gateway_ip out would let the platform pick one instead.
+  tr: |-
+    Hiçbir yere yönlendirilmeyen bir ağ: ağ geçidi yoktur, bu yüzden üzerindeki makineler varsayılan route almaz. gateway_ip'i yazmamak ise platformun bir tane seçmesine izin verirdi.
+- en: |-
+    Address ranges the subnet allocates from, each a `start` and an `end` address. The platform picks a sensible default when omitted. `allocation_pools = []` removes them all: DHCP then hands out nothing, and addresses have to be given explicitly.
+  tr: |-
+    Alt ağın adres ayırdığı aralıklar; her biri bir `start` ve bir `end` adresidir. Verilmezse platform makul bir varsayılan seçer. `allocation_pools = []` hepsini kaldırır: DHCP artık adres dağıtmaz ve adreslerin açıkça verilmesi gerekir.
+- en: |-
+    Remove the subnet's gateway, for a network that is not routed anywhere. Machines on it get no default route, and a router interface cannot be attached to it. Setting it back to false restores the first usable address unless `gateway_ip` names another.
+  tr: |-
+    Hiçbir yere yönlendirilmeyen bir ağ için alt ağın ağ geçidini kaldırır. Üzerindeki makineler varsayılan route almaz ve ağa yönlendirici arayüzü bağlanamaz. Yeniden false yapılınca, `gateway_ip` başka bir adres belirtmedikçe kullanılabilir ilk adres geri gelir.
+- en: |-
+    **`ipam_enabled` is one flag doing two jobs.** It becomes the network's port security setting, and it decides whether a subnet exists at all. With it off there is no subnet, so `cidr`, `gateway_ip`, `no_gateway`, `dns_nameservers`, `allocation_pools` and `enable_dhcp = false` have nothing to apply to, and setting any of them is refused at plan time.
+  tr: |-
+    **`ipam_enabled` iki iş yapan tek bir bayraktır.** Ağın bağlantı noktası güvenliği ayarı olur ve bir alt ağın var olup olmadığına karar verir. Kapalıyken alt ağ yoktur; bu yüzden `cidr`, `gateway_ip`, `no_gateway`, `dns_nameservers`, `allocation_pools` ve `enable_dhcp = false` uygulanacak bir şey bulamaz ve herhangi birinin ayarlanması plan aşamasında reddedilir.
+- en: |-
+    **What changes in place.** `name`, and the subnet's `gateway_ip`, `no_gateway`, `enable_dhcp`, `dns_nameservers` and `allocation_pools`. `ipam_enabled` and `cidr` force a new network: neither the subnet's address range nor its existence can be changed afterwards.
+  tr: |-
+    **Yerinde değişenler.** `name` ve alt ağın `gateway_ip`, `no_gateway`, `enable_dhcp`, `dns_nameservers` ve `allocation_pools` değerleri. `ipam_enabled` ve `cidr` yeni bir ağ gerektirir: alt ağın adres aralığı da, var olup olmaması da sonradan değiştirilemez.
+- en: |-
+    **"None" has to be said.** Leaving `gateway_ip` or `allocation_pools` out lets the platform pick them, so leaving them out cannot mean "none". `no_gateway = true` removes the gateway and `allocation_pools = []` removes every pool. Creating a network always fills both in, so a network declared this way has them removed by a subnet update straight after, in the same apply. Setting `no_gateway` back to false restores the first usable address unless `gateway_ip` names another.
+  tr: |-
+    **"Hiçbiri" açıkça söylenmelidir.** `gateway_ip` ya da `allocation_pools` yazılmazsa platform onları seçer; bu yüzden yazmamak "hiçbiri" anlamına gelemez. `no_gateway = true` ağ geçidini, `allocation_pools = []` bütün havuzları kaldırır. Ağ oluşturulurken ikisi de her zaman doldurulur; bu yüzden böyle tanımlanan bir ağda, aynı apply içinde hemen ardından gelen bir alt ağ güncellemesiyle kaldırılırlar. `no_gateway` yeniden false yapılınca, `gateway_ip` başka bir adres belirtmedikçe kullanılabilir ilk adres geri gelir.
+- en: |-
+    **A router needs the gateway to attach, not to stay.** A router interface cannot be attached to a network without a gateway: the platform refuses with "Subnet for router interface must have a gateway IP". Removing the gateway from a network that already has one is accepted, though; the interface keeps its address, but machines on the network no longer get a default route through it.
+  tr: |-
+    **Yönlendirici bağlanmak için ağ geçidine ihtiyaç duyar, bağlı kalmak için değil.** Ağ geçidi olmayan bir ağa yönlendirici arayüzü bağlanamaz: platform "Subnet for router interface must have a gateway IP" ile reddeder. Arayüzü bağlı bir ağdan ağ geçidini kaldırmak ise kabul edilir; arayüz adresini korur, ama ağdaki makineler artık onun üzerinden varsayılan route almaz.
+- en: |-
+    ID of the project the resource belongs to, recorded when it is created or imported. A run configured for another project refuses to touch it, rather than find it missing and build it again.
+  tr: |-
+    Kaynağın ait olduğu projenin kimliği; kaynak oluşturulduğunda ya da import edildiğinde kaydedilir. Başka bir proje için yapılandırılmış bir çalıştırma, kaynağı bulamayıp yeniden kurmak yerine ona dokunmayı reddeder.
+- en: |-
+    The subnet
+  tr: |-
+    Subnet
+- en: |-
+    **One per network.** With `ipam_enabled`, the default, the network has exactly one subnet: it is created from `cidr` together with the network and deleted with it.
+  tr: |-
+    **Ağ başına bir tane.** `ipam_enabled` açıkken (varsayılan) ağın tam olarak bir subnet'i vardır: ağla birlikte `cidr`'dan oluşturulur ve ağla birlikte silinir.
+- en: |-
+    **Every subnet setting is an argument here.** `cidr`, `gateway_ip` or `no_gateway`, `enable_dhcp`, `dns_nameservers` and `allocation_pools`. All but `cidr` change in place.
+  tr: |-
+    **Her subnet ayarı burada bir argümandır.** `cidr`, `gateway_ip` ya da `no_gateway`, `enable_dhcp`, `dns_nameservers` ve `allocation_pools`. `cidr` dışında hepsi yerinde değişir.
+- en: |-
+    **Referring to the subnet.** Where an argument takes a subnet, such as `subnet_id` on `dtcloud_kubernetes_cluster` or `vip_subnet_id` on `dtcloud_lb`, use this resource's `subnet_id`. For a network managed elsewhere, the `dtcloud_network` data source reports the same subnet attributes.
+  tr: |-
+    **Subnet'e başvurmak.** Bir argüman subnet aldığında, örneğin `dtcloud_kubernetes_cluster` üzerindeki `subnet_id` ya da `dtcloud_lb` üzerindeki `vip_subnet_id`, bu kaynağın `subnet_id` değerini kullanın. Başka yerde yönetilen bir ağ için `dtcloud_network` data source'u aynı subnet özniteliklerini raporlar.

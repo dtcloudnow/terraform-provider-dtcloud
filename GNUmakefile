@@ -8,13 +8,32 @@ default: build
 build: fmtcheck
 	go install
 
+# The offline suites: unit tests and the TestOffline* tests against fake APIs.
+# The real-API tests in the same packages skip themselves without TF_ACC.
 test:
-	go test ./... -timeout=120s
+	go test ./... -timeout=30m
 
-# Real API acceptance tests. Requires DTCLOUD_ACCESS_KEY / DTCLOUD_SECRET_KEY /
-# DTCLOUD_API_URL / DTCLOUD_REGION_ID to be set.
+# Real-API acceptance tests: they create and delete real resources. They need
+# DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_API_URL, DTCLOUD_REGION_ID and
+# DTCLOUD_TEST_PROJECT_ID, and run only in that project. Narrow a run with PKG
+# and TESTS, e.g.
+#
+#   make testacc PKG=network TESTS=TestAccDtcloudNetwork_basic
+#
+# and follow every run with `make sweep`. TF_ACC_PROVIDER_NAMESPACE gives the
+# provider under test its published address, so released state is its own.
+ACCTEST_PARALLELISM ?= 4
+ACCTEST_TIMEOUT ?= 240m
+
 testacc:
-	TF_ACC=1 go test -v ./dtcloud/... -timeout 120m
+	TF_ACC=1 TF_ACC_PROVIDER_NAMESPACE=dtcloudnow go test ./$(if $(PKG),dtcloud/$(PKG),dtcloud/...) -v -count=1 \
+		-run '$(or $(TESTS),^TestAcc)' -parallel $(ACCTEST_PARALLELISM) -timeout $(ACCTEST_TIMEOUT) $(TESTARGS)
+
+# Deletes what acceptance runs left behind: everything named tf-acc-test-* in
+# the test project. SWEEPARGS=-sweep-run=dtcloud_network sweeps one type.
+sweep:
+	@echo "WARNING: this deletes every resource named tf-acc-test-* in the test project."
+	go test ./dtcloud/sweep -v -count=1 -sweep=$(DTCLOUD_REGION_ID) $(SWEEPARGS) -timeout 60m
 
 fmt:
 	gofmt -w .
@@ -26,12 +45,9 @@ vet:
 	go vet ./...
 
 # ---------------------------------------------------------------------------
-# Documentation
-#
-# The chain is: the provider schema is the source of truth, tfplugindocs renders
-# it into docs/ in Terraform Registry format, and gendoc re-frames docs/ for the
-# Docusaurus site. Nothing under docs/ is edited by hand -- change a Description
-# string, an example, or a template, and run `make docs`.
+# Documentation: tfplugindocs renders the schema into docs/ (Registry format)
+# and gendoc converts docs/ for the docs site. Never edit docs/ by hand: change
+# a Description, an example or a template and run `make docs`.
 # ---------------------------------------------------------------------------
 
 # TFPLUGINDOCS is pinned in tools/go.mod so every machine and every CI run
@@ -66,7 +82,7 @@ docs_i18n_check:
 	@go run ./cmd/gendoc --lang tr --check
 
 # DOCS_OUT is the Docusaurus site root the reference is written into. Defaults
-# to a sibling checkout, matching the dt-cli setup.
+# to a sibling checkout.
 DOCS_OUT = $(shell echo $${DOCS_OUT:-$(CURDIR)/../docusaurus})
 
 .PHONY: docusaurus
@@ -79,4 +95,4 @@ docusaurus:
 .PHONY: docs_all
 docs_all: docs docs_validate docs_i18n_check docusaurus
 
-.PHONY: default build test testacc fmt fmtcheck vet
+.PHONY: default build test testacc sweep fmt fmtcheck vet

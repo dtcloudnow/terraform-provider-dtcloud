@@ -1,15 +1,12 @@
-// Package network implements the dtcloud_network resource and its data sources.
-//
-// One resource covers the network and its subnet: they are created in one call,
-// reported together, and no endpoint creates a subnet on its own.
-//
-// `ipam_enabled` does two things: it becomes the network's port security setting,
-// and it decides whether a subnet exists at all.
+// Package network implements dtcloud_network and its data sources. One resource
+// covers the network and its subnet, which are created and reported together.
+// ipam_enabled sets port security and decides whether a subnet exists.
 package network
 
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"time"
 
 	dtgo "github.com/dtcloudnow/dt-go/v26"
@@ -19,13 +16,18 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-// allocationPoolSchema is the address range a subnet hands out from.
+// allocationPoolSchema is the address ranges a subnet hands out from. Attribute
+// mode allows `allocation_pools = []`, the only way to say "no pools" rather
+// than "platform default" on an Optional+Computed list.
 func allocationPoolSchema() *schema.Schema {
 	return &schema.Schema{
-		Type:        schema.TypeList,
-		Optional:    true,
-		Computed:    true,
-		Description: "Address ranges the subnet allocates from. The platform picks a sensible default when omitted.",
+		Type:       schema.TypeList,
+		Optional:   true,
+		Computed:   true,
+		ConfigMode: schema.SchemaConfigModeAttr,
+		Description: "Address ranges the subnet allocates from, each a `start` and an `end` address. " +
+			"The platform picks a sensible default when omitted. " +
+			"`allocation_pools = []` removes them all: DHCP then hands out nothing, and addresses have to be given explicitly.",
 		Elem: &schema.Resource{
 			Schema: map[string]*schema.Schema{
 				"start": {Type: schema.TypeString, Required: true, Description: "First address in the range."},
@@ -55,6 +57,16 @@ func flattenAllocationPools(pools []dtgo.AllocationPool) []interface{} {
 		out = append(out, map[string]interface{}{"start": p.Start, "end": p.End})
 	}
 	return out
+}
+
+// firstUsableAddress is the gateway the platform picks when none is given: the
+// first address after the network address.
+func firstUsableAddress(cidr string) (string, error) {
+	prefix, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return "", fmt.Errorf("cannot derive a gateway from cidr %q: %w", cidr, err)
+	}
+	return prefix.Masked().Addr().Next().String(), nil
 }
 
 func expandStringList(raw []interface{}) []string {
@@ -90,7 +102,7 @@ func waitForNetwork(ctx context.Context, client *dtgo.Client, id string, timeout
 		MinTimeout:                wait.Pace(3 * time.Second),
 		ContinuousTargetOccurence: 2,
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }
 
@@ -117,6 +129,6 @@ func waitForNetworkGone(ctx context.Context, client *dtgo.Client, id string, tim
 		Delay:      wait.Pace(2 * time.Second),
 		MinTimeout: wait.Pace(3 * time.Second),
 	}
-	_, err := stateConf.WaitForStateContext(ctx)
+	_, err := wait.ForState(ctx, stateConf)
 	return err
 }

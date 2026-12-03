@@ -11,21 +11,13 @@
   tr: |-
     Sağlayıcı DT Cloud API'siyle [`dt-go`](https://github.com/dtcloudnow/dt-go) SDK'sı üzerinden konuşur. Bu, [`dtctl`](https://docs.dtcloudnow.com/dtctl) komut satırı aracının kullandığı SDK'nın aynısıdır; bu yüzden iki araç da aynı API'yi görür ve aynı şekilde davranır.
 - en: |-
-    Terraform asks for every variable that has no default and no value yet. Put the values in a terraform.tfvars you do not commit, or use the DTCLOUD_* environment variables instead. The endpoint defaults to production; set it for any other environment.
+    Terraform prompts for variables without a value. Keep the values in an uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
   tr: |-
-    Terraform, varsayılanı ve henüz değeri olmayan her değişkeni sorar. Değerleri commit etmediğiniz bir terraform.tfvars dosyasına koyun ya da bunun yerine DTCLOUD_* ortam değişkenlerini kullanın. Adresin varsayılanı üretim ortamıdır; başka her ortam için değerini verin.
-- en: |-
-    Every request carries an access key and a secret key, and is scoped to one region. The provider takes each of `access_key`, `secret_key`, `api_endpoint` and `region_id` from the first source that supplies it:
-  tr: |-
-    Her istek bir erişim anahtarı ve bir gizli anahtar taşır ve tek bir bölgeyle sınırlıdır. Sağlayıcı `access_key`, `secret_key`, `api_endpoint` ve `region_id` değerlerinin her birini, onu sağlayan ilk kaynaktan alır:
+    Terraform, değeri olmayan değişkenleri sorar. Değerleri commit edilmeyen bir terraform.tfvars dosyasında tutun ya da DTCLOUD_* ortam değişkenlerini kullanın.
 - en: |-
     **The `provider` block.** Explicit and version-controlled. Never write the secret key as a literal here -- reference a `variable` with no default and Terraform will prompt for it, or put it in a gitignored `terraform.tfvars`.
   tr: |-
     **`provider` bloğu.** Açıktır ve sürüm denetimindedir. Gizli anahtarı burada asla düz metin olarak yazmayın: varsayılanı olmayan bir `variable`'a başvurun, Terraform onu sorar; ya da git'e girmeyen bir `terraform.tfvars` dosyasına koyun.
-- en: |-
-    **Environment variables** -- `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`, `DTCLOUD_REGION_ID`. The right answer in CI: they override the configuration file, so a build agent never silently inherits a developer's account.
-  tr: |-
-    **Ortam değişkenleri**: `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`, `DTCLOUD_REGION_ID`. CI için doğru seçim budur: yapılandırma dosyasını geçersiz kılarlar, böylece bir derleme ajanı bir geliştiricinin hesabını asla sessizce devralmaz.
 - en: |-
     **The configuration file.** Anything still unset is read from `config.yaml` in this machine's configuration directory:
   tr: |-
@@ -55,17 +47,13 @@
   tr: |-
     Dosya bir gizli anahtar tutar, bu yüzden yalnızca sahibi tarafından okunabilir olmalıdır. Sağlayıcı kendi varsayılan yolundaki fazla izinli bir dosyanın izinlerini daraltır, başka bir yerdeki için uyarı verir.
 - en: |-
-    The provider binary doubles as its own setup command: `terraform-provider-dtcloud configure` prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file with the right permissions. `-profile prod` writes a second account, selectable with the `profile` argument or `DTCLOUD_PROFILE`.
-  tr: |-
-    Sağlayıcının çalıştırılabilir dosyası aynı zamanda kendi kurulum komutudur: `terraform-provider-dtcloud configure` access key, secret key ve bölgeyi sorar, kaydetmeden önce onları API'ye karşı doğrular ve dosyayı doğru izinlerle yazar. `-profile prod` ikinci bir hesap yazar; bu hesap `profile` argümanıyla ya da `DTCLOUD_PROFILE` ile seçilir.
-- en: |-
     API access key, sent as the x-api-access-key header.
   tr: |-
     API erişim anahtarı; x-api-access-key başlığıyla gönderilir.
 - en: |-
-    Base URL of the DT Cloud API, ending in /api/v1. Required: it decides which environment resources are created in, and the provider will not guess. Can come from DTCLOUD_API_URL or the configuration file instead.
+    Base URL of the DT Cloud API, ending in /api/v1. Defaults to production, `https://console.dt.net.tr/api/v1`; set it to work in another environment. Can come from DTCLOUD_API_URL or the configuration file instead.
   tr: |-
-    DT Cloud API'sinin /api/v1 ile biten temel URL'si. Ayarlanmazsa SDK'nın varsayılanı kullanılır.
+    DT Cloud API'sinin /api/v1 ile biten temel URL'si. Varsayılanı üretim ortamıdır, `https://console.dt.net.tr/api/v1`; başka bir ortamda çalışmak için ayarlayın. DTCLOUD_API_URL ortam değişkeninden ya da yapılandırma dosyasından da gelebilir.
 - en: |-
     Path to the configuration file. Defaults to config.yaml in this machine's configuration directory, under terraform-provider-dtcloud.
   tr: |-
@@ -98,3 +86,143 @@
     Every page carries its own examples, behaviour notes and import instructions.
   tr: |-
     Her sayfa kendi örneklerini, davranış notlarını ve içe aktarma yönergelerini taşır.
+- en: |-
+    **Environment variables** -- `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`, `DTCLOUD_REGION_ID`, `DTCLOUD_PROJECT_ID`. The right answer in CI: they override the configuration file, so a build agent never silently inherits a developer's account.
+  tr: |-
+    **Ortam değişkenleri** -- `DTCLOUD_ACCESS_KEY`, `DTCLOUD_SECRET_KEY`, `DTCLOUD_API_URL`, `DTCLOUD_REGION_ID`, `DTCLOUD_PROJECT_ID`. CI için doğru cevap: yapılandırma dosyasının önüne geçerler, böylece bir derleme ajanı bir geliştiricinin hesabını sessizce devralmaz.
+- en: |-
+    Projects
+  tr: |-
+    Projeler
+- en: |-
+    An API key belongs to a user, and a user can reach several projects in a region. The API does not take a project with each request: it works in the one selected for the user -- the project the console shows, and the same one in every session of that user. A selection belonging to another region does not count; there the API uses the region's first project.
+  tr: |-
+    Bir API anahtarı bir kullanıcıya aittir ve bir kullanıcı bir bölgede birden fazla projeye erişebilir. API her istekle birlikte bir proje almaz: kullanıcı için seçili olan projede çalışır -- konsolun gösterdiği ve o kullanıcının her oturumunda aynı olan proje. Başka bir bölgeye ait bir seçim sayılmaz; orada API bölgenin ilk projesini kullanır.
+- en: |-
+    **The switch is the user's, not the run's.** The console shows the new project too, and it stays selected after Terraform exits. Give Terraform an API key of its own -- one created for a separate sub-user -- so that nobody's console moves under them, and nothing moves Terraform's.
+  tr: |-
+    **Geçiş kullanıcınındır, çalıştırmanın değil.** Konsol da yeni projeyi gösterir ve Terraform kapandıktan sonra da seçili kalır. Terraform'a kendine ait bir API anahtarı verin -- ayrı bir alt kullanıcı için oluşturulmuş bir anahtar -- böylece kimsenin konsolu altından kaymaz ve hiçbir şey Terraform'unkini kaydırmaz.
+- en: |-
+    **Naming the project switches to it.** When the provider is configured it switches the user's selection to `project_id` if another one is selected, and says so in a warning.
+  tr: |-
+    **Projeyi belirtmek ona geçmek demektir.** Provider yapılandırılırken başka bir proje seçiliyse kullanıcının seçimini `project_id`'ye geçirir ve bunu bir uyarıyla bildirir.
+- en: |-
+    Every request carries an access key and a secret key, and is scoped to one region. The provider takes each of `access_key`, `secret_key`, `api_endpoint` and `region_id` from the first source that supplies it; `project_id` comes only from the first two, as "Projects" below explains:
+  tr: |-
+    Her istek bir access key ve bir secret key taşır ve tek bir bölgeyle sınırlıdır. Provider `access_key`, `secret_key`, `api_endpoint` ve `region_id` değerlerinin her birini onu sağlayan ilk kaynaktan alır; `project_id` ise yalnızca ilk ikisinden gelir, aşağıdaki "Projects" bölümünün anlattığı gibi:
+- en: |-
+    **`project_id` is required when the key reaches more than one project.** Without it the provider refuses to start, rather than work in whichever project happens to be selected in the console -- which may be another one on the next run. The error lists the projects with their ids. With a single project in the region `project_id` can be left out.
+  tr: |-
+    **Anahtar birden fazla projeye erişiyorsa `project_id` zorunludur.** Verilmezse provider, konsolda o an hangi proje seçiliyse onda çalışmak yerine -- ki bu bir sonraki çalıştırmada başka bir proje olabilir -- hiç başlamaz. Hata mesajı projeleri id'leriyle listeler. Bölgede tek proje varsa `project_id` yazılmayabilir.
+- en: |-
+    **The project belongs to the configuration, not to the machine.** Write `project_id` in the `provider` block, next to the resources that live in it; in CI, `DTCLOUD_PROJECT_ID` works too. It is never read from the configuration file, so that two configurations on one machine can work in two projects, and one that forgets its `project_id` stops instead of landing in the other's project. A `project_id` left in the file is reported, with the line to move.
+  tr: |-
+    **Proje makineye değil konfigürasyona aittir.** `project_id`'yi, o projede yaşayan kaynakların yanında, `provider` bloğuna yazın; CI'da `DTCLOUD_PROJECT_ID` de olur. Yapılandırma dosyasından asla okunmaz: böylece bir makinedeki iki konfigürasyon iki ayrı projede çalışabilir ve `project_id`'sini unutan konfigürasyon öbürünün projesine düşmek yerine durur. Dosyada kalmış bir `project_id` taşınacağı satırla birlikte bildirilir.
+- en: |-
+    Project to work in. Required when the key reaches more than one project in the region: the provider then refuses to start without it, and its error lists the projects with their ids. The API keeps one selected project per user, the same one the console shows, so the provider switches that selection to this project when it is configured. With a single project it can be left out. Read from here or `DTCLOUD_PROJECT_ID`, never from the configuration file: the project belongs to the configuration, so that each configuration on a machine can work in its own.
+  tr: |-
+    Çalışılacak proje. Anahtar bölgede birden fazla projeye erişiyorsa zorunludur: provider o durumda bu değer olmadan başlamaz ve hata mesajı projeleri id'leriyle listeler. API her kullanıcı için konsolun gösterdiğiyle aynı tek bir seçili proje tutar; bu yüzden provider yapılandırılırken bu seçimi bu projeye geçirir. Tek proje varsa yazılmayabilir. Buradan ya da `DTCLOUD_PROJECT_ID`'den okunur, yapılandırma dosyasından asla: proje konfigürasyona aittir, böylece bir makinedeki her konfigürasyon kendi projesinde çalışabilir.
+- en: |-
+    **Every resource records its project.** A resource created in one project is refused by a run configured for another, instead of being looked for there, found missing and built again. To move a configuration to another project, destroy it in the old one first, or `terraform state rm` what is meant to stay behind. A resource with no recorded project -- from a state written by 26.0.0, or being imported -- gets the run's project the first time it is read there. If it is not found and the key reaches other projects, the run stops instead of planning to build it again: it may live in one of them. Set `project_id` to the right one, or `terraform state rm` it if it was deleted.
+  tr: |-
+    **Her kaynak kendi projesini kaydeder.** Bir projede oluşturulan kaynak, başka bir proje için yapılandırılmış bir çalıştırma tarafından orada aranıp bulunamayınca yeniden kurulmak yerine reddedilir. Bir konfigürasyonu başka bir projeye taşımak için önce eski projede destroy edin ya da geride kalacak olanları `terraform state rm` ile çıkarın. Projesi kayıtlı olmayan bir kaynak -- 26.0.0'ın yazdığı bir state'ten gelen ya da import edilmekte olan -- orada ilk okunduğunda çalıştırmanın projesini alır. Bulunamazsa ve anahtar başka projelere de erişiyorsa, çalıştırma onu yeniden kurmayı planlamak yerine durur: o projelerden birinde olabilir. `project_id`'yi doğru projeye ayarlayın, silindiyse `terraform state rm` ile çıkarın.
+- en: |-
+    Required when the key reaches more than one project in the region. It belongs to this configuration (or a .tfvars file per project), never to the machine's configuration file.
+  tr: |-
+    Anahtar bölgede birden fazla projeye erişiyorsa zorunludur. Bu konfigürasyona (ya da proje başına bir .tfvars dosyasına) aittir, makinenin yapılandırma dosyasına asla.
+- en: |-
+    To deploy one configuration into several projects, make `project_id` a variable and keep a `.tfvars` file per project.
+  tr: |-
+    Bir konfigürasyonu birden fazla projeye kurmak için `project_id`'yi bir değişken yapın ve her proje için bir `.tfvars` dosyası tutun.
+- en: |-
+    **A run stops when the selection moves.** If the project is switched while Terraform runs -- in the console, or by another configuration using the same key -- the provider stops sending requests rather than send them to the other project. A change already on its way when the switch happens may have been carried out in either project; the error names it, and the next run finds it if it went to the configured one.
+  tr: |-
+    **Seçim değişirse çalışma durur.** Terraform çalışırken proje -- konsoldan ya da aynı anahtarı kullanan başka bir konfigürasyon tarafından -- değiştirilirse provider istekleri öbür projeye göndermek yerine göndermeyi bırakır. Geçiş anında yolda olan bir değişiklik iki projeden birinde yapılmış olabilir; hata mesajı onu adıyla bildirir ve yapılandırılan projeye gittiyse bir sonraki çalıştırma onu bulur.
+- en: |-
+    **One key works in one project at a time.** Two configurations with different `project_id` and the same key cannot run at the same moment; one after the other is fine. The same goes for two `provider` blocks (aliases) with different `project_id` in one configuration: each switches the key's project, and the first one to notice stops. To work in two projects at once, give each project its own sub-user and key, saved as profiles with `configure -profile`, and name the profile in each `provider` block:
+  tr: |-
+    **Bir anahtar aynı anda tek bir projede çalışır.** `project_id`'leri farklı ve anahtarı aynı iki konfigürasyon aynı anda çalıştırılamaz; art arda çalıştırmak sorun değildir. Aynı konfigürasyonda `project_id`'leri farklı iki `provider` bloğu (alias) için de durum aynıdır: her biri anahtarın projesini değiştirir ve bunu ilk fark eden durur. İki projede aynı anda çalışmak için her projeye kendi alt kullanıcısını ve anahtarını verin, bunları `configure -profile` ile profil olarak kaydedin ve profili her `provider` bloğunda belirtin:
+- en: |-
+    Quick start
+  tr: |-
+    Hızlı başlangıç
+- en: |-
+    In the DT Cloud console, create an API access key and secret key, and note your region id.
+  tr: |-
+    DT Cloud konsolunda bir API access key ve secret key oluşturun ve bölge (region) id'nizi not edin.
+- en: |-
+    The "Getting started" guide walks through a first machine step by step.
+  tr: |-
+    "Getting started" rehberi ilk makineyi adım adım anlatır.
+- en: |-
+    Declare the provider in a configuration and run `terraform init`, which downloads the provider into that folder.
+  tr: |-
+    Provider'ı bir konfigürasyonda tanımlayın ve `terraform init` çalıştırın; provider o klasöre indirilir.
+- en: |-
+    Save the credentials once with the provider's `configure` command -- the "Getting started" guide shows how to run it from that folder -- or set the `DTCLOUD_*` environment variables listed under "Authentication" below.
+  tr: |-
+    Kimlik bilgilerini provider'ın `configure` komutuyla bir kez kaydedin -- "Getting started" rehberi onu o klasörden nasıl çalıştıracağınızı gösterir -- ya da aşağıda "Authentication" altında listelenen `DTCLOUD_*` ortam değişkenlerini ayarlayın.
+- en: |-
+    Add `project_id` to the provider block if your key reaches more than one project, then run `terraform apply`.
+  tr: |-
+    Anahtarınız birden fazla projeye erişiyorsa provider bloğuna `project_id` ekleyin, ardından `terraform apply` çalıştırın.
+- en: |-
+    The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started" guide shows how to run it from there. It prompts for the access key, secret key and region, verifies them against the API before saving, and writes the file with the right permissions. When the key reaches more than one project it asks which one, and prints the `project_id` line for the provider block rather than saving it. `-profile <name>` saves a second account, selected with the `profile` argument or `DTCLOUD_PROFILE`.
+  tr: |-
+    Provider dosyası aynı zamanda kendi kurulum komutudur: `configure`. Terraform bu dosyayı `PATH`'inize değil, konfigürasyonun `.terraform` klasörüne indirir; "Getting started" rehberi onu oradan nasıl çalıştıracağınızı gösterir. Erişim anahtarını, gizli anahtarı ve bölgeyi sorar, kaydetmeden önce API'ye karşı doğrular ve dosyayı doğru izinlerle yazar. Anahtar birden fazla projeye erişiyorsa hangisi olduğunu sorar ve projeyi kaydetmek yerine provider bloğu için `project_id` satırını yazdırır. `-profile <name>` ikinci bir hesabı kaydeder; bu hesap `profile` argümanı ya da `DTCLOUD_PROFILE` ile seçilir.
+- en: |-
+    Object storage (S3)
+  tr: |-
+    Nesne depolama (S3)
+- en: |-
+    The `dtcloud_s3_*` resources manage buckets on the S3 object storage service. They talk to the service's own endpoint with an S3 key rather than to the DT Cloud API, so they need settings of their own -- and a configuration without them needs none.
+  tr: |-
+    `dtcloud_s3_*` kaynakları S3 nesne depolama hizmetindeki bucket'ları yönetir. DT Cloud API'si yerine hizmetin kendi adresiyle bir S3 anahtarı kullanarak konuşurlar; bu yüzden kendi ayarlarına ihtiyaç duyarlar -- bu kaynakları kullanmayan bir konfigürasyon ise hiçbirine ihtiyaç duymaz.
+- en: |-
+    Buy the S3 service in the console.
+  tr: |-
+    Konsoldan S3 hizmetini satın alın.
+- en: |-
+    Give the endpoint in the provider's `s3` block and the keys in the environment:
+  tr: |-
+    Adresi provider'ın `s3` bloğunda, anahtarları ortam değişkenlerinde verin:
+- en: |-
+    Every value of the `s3` block can come from its environment variable instead: `DTCLOUD_S3_ENDPOINT`, `DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Buckets belong to the S3 service, not to a project, so `project_id` does not apply to them.
+  tr: |-
+    `s3` bloğundaki her değer bunun yerine kendi ortam değişkeninden de gelebilir: `DTCLOUD_S3_ENDPOINT`, `DTCLOUD_S3_ACCESS_KEY`, `DTCLOUD_S3_SECRET_KEY`, `DTCLOUD_S3_REGION`. Bucket'lar bir projeye değil S3 hizmetine aittir; bu yüzden `project_id` onlara uygulanmaz.
+- en: |-
+    Object storage (S3) settings, needed only by the `dtcloud_s3_*` resources. Each value can come from its environment variable instead, and a configuration without S3 resources needs none of them.
+  tr: |-
+    Nesne depolama (S3) ayarları; yalnızca `dtcloud_s3_*` kaynakları için gereklidir. Her değer bunun yerine kendi ortam değişkeninden gelebilir ve S3 kaynağı olmayan bir konfigürasyon bunların hiçbirine ihtiyaç duymaz.
+- en: |-
+    Region name the requests are signed with. The service accepts any, so it rarely needs setting. Falls back to `DTCLOUD_S3_REGION`, then to `us-east-1`.
+  tr: |-
+    İsteklerin imzalandığı bölge adı. Hizmet her adı kabul eder, bu yüzden nadiren ayarlanması gerekir. Verilmezse `DTCLOUD_S3_REGION`, o da yoksa `us-east-1` kullanılır.
+- en: |-
+    S3 secret key, shown once when the key is created. Falls back to `DTCLOUD_S3_SECRET_KEY`.
+  tr: |-
+    Anahtar oluşturulurken bir kez gösterilen S3 gizli anahtarı. Verilmezse `DTCLOUD_S3_SECRET_KEY` kullanılır.
+- en: |-
+    `dtcloud_s3_access_key` creates keys for applications through the DT Cloud API and needs none of these settings. An account with more than one S3 service gives each further service a provider block of its own, with an `alias`, and names it on the buckets that belong there:
+  tr: |-
+    `dtcloud_s3_access_key` uygulamalar için anahtarları DT Cloud API'si üzerinden oluşturur ve bu ayarların hiçbirine ihtiyaç duymaz. Birden fazla S3 hizmeti olan bir hesap, her ek hizmet için `alias` taşıyan ayrı bir provider bloğu tanımlar ve o hizmete ait bucket'larda bu bloğu belirtir:
+- en: |-
+    S3 access key, from Generate Access Key on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ACCESS_KEY`.
+  tr: |-
+    S3 ürününün Authentication Info sekmesindeki Generate Access Key ile alınan S3 erişim anahtarı. Verilmezse `DTCLOUD_S3_ACCESS_KEY` kullanılır.
+- en: |-
+    Under **My Products**, open the S3 product's **Authentication Info** tab, choose **Generate Access Key**, and note the keys; the secret key is shown once. The endpoint is under **API Information**.
+  tr: |-
+    **My Products** altında S3 ürününün **Authentication Info** sekmesini açın, **Generate Access Key** seçeneğini kullanın ve anahtarları not edin; gizli anahtar yalnızca bir kez gösterilir. Adres **API Information** altındadır.
+- en: |-
+    Address of the object storage service: Endpoint under API Information on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ENDPOINT`.
+  tr: |-
+    Nesne depolama hizmetinin adresi: S3 ürününün Authentication Info sekmesinde API Information altındaki Endpoint. Verilmezse `DTCLOUD_S3_ENDPOINT` kullanılır.
+- en: |-
+    An `api_endpoint` that none of them supplies is production, `https://console.dt.net.tr/api/v1`. Set it in any of them to work in another environment.
+  tr: |-
+    Hiçbirinin vermediği `api_endpoint` üretim ortamıdır, `https://console.dt.net.tr/api/v1`. Başka bir ortamda çalışmak için bunlardan herhangi birinde ayarlayın.
+- en: |-
+    Production. Change it to work in another environment; left out of the provider block, api_endpoint is production too.
+  tr: |-
+    Üretim ortamı. Başka bir ortamda çalışmak için değiştirin; provider bloğunda verilmezse api_endpoint yine üretim ortamıdır.

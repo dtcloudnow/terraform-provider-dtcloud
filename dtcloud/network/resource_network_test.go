@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func networkConfig(endpoint, name, gateway string, dhcp bool, dns string) string {
@@ -37,9 +37,9 @@ data "dtcloud_networks" "all" {
 `, name, gateway, dhcp, dns)
 }
 
-// TestAccDtcloudNetwork_lifecycle drives create → read → re-plan → in-place
+// TestOfflineDtcloudNetwork_lifecycle drives create → read → re-plan → in-place
 // rename and subnet edit → import → destroy.
-func TestAccDtcloudNetwork_lifecycle(t *testing.T) {
+func TestOfflineDtcloudNetwork_lifecycle(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -123,9 +123,9 @@ func TestAccDtcloudNetwork_lifecycle(t *testing.T) {
 	})
 }
 
-// TestAccDtcloudNetwork_withoutIPAM covers the other half of the resource: no
+// TestOfflineDtcloudNetwork_withoutIPAM covers the other half of the resource: no
 // subnet, and a create response shaped completely differently.
-func TestAccDtcloudNetwork_withoutIPAM(t *testing.T) {
+func TestOfflineDtcloudNetwork_withoutIPAM(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -157,10 +157,8 @@ resource "dtcloud_network" "plain" {
 				PlanOnly: true,
 			},
 			{
-				// The import that caught a real bug: enable_dhcp has a schema default
-				// of true and no subnet to read it from, so a read that left it alone
-				// imported false and the resulting "update" reached the subnet endpoint
-				// with no subnet to update.
+				// Import once imported enable_dhcp as false (schema default true, no subnet to
+				// read it from), and the resulting update failed.
 				ResourceName:      "dtcloud_network.plain",
 				ImportState:       true,
 				ImportStateVerify: true,
@@ -169,9 +167,9 @@ resource "dtcloud_network" "plain" {
 	})
 }
 
-// TestAccDtcloudNetwork_ipamRules pins the two rules CustomizeDiff enforces.
+// TestOfflineDtcloudNetwork_ipamRules pins the two rules CustomizeDiff enforces.
 // Both would otherwise be a 500 from the API after the plan looked fine.
-func TestAccDtcloudNetwork_ipamRules(t *testing.T) {
+func TestOfflineDtcloudNetwork_ipamRules(t *testing.T) {
 	api := newFakeNetworkAPI()
 	server := httptest.NewServer(api)
 	defer server.Close()
@@ -216,6 +214,138 @@ resource "dtcloud_network" "bad" {
 }
 `,
 				ExpectError: regexp.MustCompile("enable_dhcp must not be set when ipam_enabled is false"),
+			},
+		},
+	})
+}
+
+func noGatewayConfig(endpoint string, noGateway bool) string {
+	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(`
+resource "dtcloud_network" "test" {
+  name       = "tf-acc-isolated"
+  cidr       = "10.20.40.0/24"
+  no_gateway = %t
+}
+`, noGateway)
+}
+
+// TestOfflineDtcloudNetwork_gatewayRemoved creates a network without a gateway,
+// gives it one back and takes it away again. Leaving gateway_ip out means "let
+// the platform pick", so removing it takes no_gateway, sent as a null gateway.
+func TestOfflineDtcloudNetwork_gatewayRemoved(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	platformGateway := func(want string) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			for _, n := range api.networks {
+				if !n.deleted && n.subnet.Gateway != want {
+					return fmt.Errorf("platform gateway = %q, want %q", n.subnet.Gateway, want)
+				}
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: noGatewayConfig(server.URL, true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "no_gateway", "true"),
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", ""),
+					platformGateway(""),
+				),
+			},
+			{
+				ResourceName:      "dtcloud_network.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: noGatewayConfig(server.URL, false),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "no_gateway", "false"),
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", "10.20.40.1"),
+					platformGateway("10.20.40.1"),
+				),
+			},
+			{
+				Config: noGatewayConfig(server.URL, true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "gateway_ip", ""),
+					platformGateway(""),
+				),
+			},
+		},
+	})
+}
+
+func poolsConfig(endpoint, pools string) string {
+	return acctest.ProviderConfig(endpoint) + fmt.Sprintf(`
+resource "dtcloud_network" "test" {
+  name             = "tf-acc-nopools"
+  cidr             = "10.20.50.0/24"
+  allocation_pools = %s
+}
+`, pools)
+}
+
+// TestOfflineDtcloudNetwork_allocationPoolsEmptied writes `allocation_pools = []`,
+// which an Optional+Computed list would otherwise read as "keep the platform's".
+func TestOfflineDtcloudNetwork_allocationPoolsEmptied(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	platformPools := func(want int) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			for _, n := range api.networks {
+				if !n.deleted && len(n.subnet.AllocationPools) != want {
+					return fmt.Errorf("platform has %d allocation pools, want %d", len(n.subnet.AllocationPools), want)
+				}
+			}
+			return nil
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: poolsConfig(server.URL, `[{ start = "10.20.50.10", end = "10.20.50.20" }]`),
+				Check:  platformPools(1),
+			},
+			{
+				Config: poolsConfig(server.URL, `[]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dtcloud_network.test", "allocation_pools.#", "0"),
+					platformPools(0),
+				),
+			},
+		},
+	})
+}
+
+// TestOfflineDtcloudNetwork_createdWithoutPools gets there in one apply: the create
+// route fills in a default pool, so the provider empties it straight after.
+func TestOfflineDtcloudNetwork_createdWithoutPools(t *testing.T) {
+	api := newFakeNetworkAPI()
+	server := httptest.NewServer(api)
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: acctest.ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: poolsConfig(server.URL, `[]`),
+				Check:  resource.TestCheckResourceAttr("dtcloud_network.test", "allocation_pools.#", "0"),
 			},
 		},
 	})
