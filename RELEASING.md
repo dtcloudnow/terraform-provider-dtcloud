@@ -6,16 +6,16 @@ with `terraform init`; nobody is handed a binary.
 
 ## Versioning
 
-`YY.MINOR.PATCH`, where the major is the DT Cloud release year: `26.0.0`, `26.0.1`, `26.1.0`.
+`YY.MINOR.PATCH`, where the major is the DT Cloud release year: `26.0.0`, `26.0.1`. Releases within
+the year count up the patch, new resources included.
 
-- **PATCH**: fixes, and additions that change nothing for an existing configuration.
-- **MINOR**: new resources, data sources or arguments.
-- **MAJOR**: the year changes. Breaking changes wait for it, and are listed under
-  `BREAKING CHANGES` in `CHANGELOG.md`.
+The examples pin `~> 26.0.0`, so `terraform init -upgrade` takes every 26.0.x release. When a release
+asks something of existing configurations, `CHANGELOG.md` says so under `NOTES`, together with what to
+do when upgrading. To make a step that users take only deliberately, raise the minor and move the
+examples' pin with it (`~> 26.1.0`).
 
-The examples pin `~> 26.0.0`, so a user takes patch releases automatically and every larger step
-deliberately. Tags are `v` plus the version (`v26.0.1`). A published version is never reused: the
-Registry and every user's lock file have recorded its checksums.
+Tags are `v` plus the version (`v26.0.1`). A published version is never reused: the Registry and every
+user's lock file have recorded its checksums.
 
 ## Where things run
 
