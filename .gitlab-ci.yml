@@ -1,16 +1,22 @@
-# CI for terraform-provider-dtcloud: two documentation jobs.
+# CI for terraform-provider-dtcloud.
 #
+#   test        every push and MR: gofmt, vet, build and the offline suites
+#               (unit tests and TestOffline* against fake APIs). Builds against
+#               the dt-go version in go.mod, exactly as a release would.
+#   acceptance  manual, protected branches only: the real-API suite against the
+#               test project, followed by a sweep of what it left behind.
 #   docs-check  every push: regenerates docs/ and fails if it differs from the
 #               commit, so schema changes never land with stale docs.
 #   docs-mr     default branch: converts docs/ for the docs site and opens a
 #               merge request there.
 #
-# Both stay off until their CI variables exist: DOCS_JOBS_ENABLED=true and
-# DOCS_RUNNER_TAG, plus DOCS_PROJECT_PATH, DOCS_BOT_TOKEN, DOCS_BOT_NAME and
-# DOCS_BOT_EMAIL for docs-mr.
+# The docs jobs stay off until their CI variables exist: DOCS_JOBS_ENABLED=true
+# and DOCS_RUNNER_TAG, plus DOCS_PROJECT_PATH, DOCS_BOT_TOKEN, DOCS_BOT_NAME and
+# DOCS_BOT_EMAIL for docs-mr. acceptance needs the variables listed on the job.
 
 stages:
   - check
+  - acceptance
   - sync
 
 variables:
@@ -19,23 +25,82 @@ variables:
   DOCS_CI_IMAGE: "golang:1.25-bookworm"
   DOCS_SOURCE_BRANCH: "dev"
 
-.docs_base:
+# Go plus a terraform binary on PATH. tfplugindocs and terraform-plugin-testing
+# both drive the Terraform CLI; the tests need 1.7 or later (`removed` blocks).
+.tools_base:
   image: $DOCS_CI_IMAGE
   before_script:
-    # tfplugindocs needs a terraform binary on PATH; without this step it downloads
-    # one itself, which is slower.
     - apt-get update -qq && apt-get install -y -qq unzip curl make
     - curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
     - unzip -q -o /tmp/tf.zip -d /usr/local/bin
     - terraform version && go version
   variables:
     TERRAFORM_VERSION: "1.12.1"
+    GOPATH: "$CI_PROJECT_DIR/.go"
+    GOCACHE: "$CI_PROJECT_DIR/.go-build"
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .go/pkg/mod
+      - .go-build
   interruptible: true
+
+test:
+  extends: .tools_base
+  stage: check
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+  script:
+    # The real-API tests skip themselves without TF_ACC; make sure it is unset
+    # even if it was defined as a project variable for the acceptance job.
+    - unset TF_ACC
+    - test -z "$(gofmt -s -l . | grep -v '^\.go')" || (gofmt -s -l . | grep -v '^\.go'; exit 1)
+    - go vet ./...
+    - go build ./...
+    - make test
+  timeout: 45m
+  tags:
+    - $DOCS_RUNNER_TAG
+
+# Creates and deletes real resources in the test project. Protected variables
+# are only exposed on protected branches, hence the rule. resource_group keeps
+# two runs from overlapping: the selected project belongs to the key's user, so
+# concurrent runs would switch it under each other.
+#
+# Required: DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_API_URL,
+# DTCLOUD_REGION_ID, DTCLOUD_TEST_PROJECT_ID. Optional: DTCLOUD_S3_* for the
+# object storage tests, DTCLOUD_TEST_* to pin flavors, policies and networks.
+# PKG and TESTS narrow a run, as with `make testacc`.
+acceptance:
+  extends: .tools_base
+  stage: acceptance
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  resource_group: dtcloud-acceptance
+  interruptible: false
+  script:
+    - |
+      for v in DTCLOUD_ACCESS_KEY DTCLOUD_SECRET_KEY DTCLOUD_API_URL DTCLOUD_REGION_ID DTCLOUD_TEST_PROJECT_ID; do
+        if [ -z "$(printenv "$v")" ]; then echo "$v is not set"; exit 1; fi
+      done
+    - make testacc
+  after_script:
+    # Runs even when the tests fail, so a broken run does not leave resources
+    # behind. Only touches names starting with tf-acc-test-.
+    - make sweep
+  timeout: 5h
+  tags:
+    - $DOCS_RUNNER_TAG
 
 # The drift gate. This is what makes "the docs follow the code" true rather than
 # a convention people are asked to remember.
 docs-check:
-  extends: .docs_base
+  extends: .tools_base
   stage: check
   rules:
     - if: '$DOCS_JOBS_ENABLED != "true"'
@@ -50,7 +115,7 @@ docs-check:
     - $DOCS_RUNNER_TAG
 
 docs-mr:
-  extends: .docs_base
+  extends: .tools_base
   stage: sync
   rules:
     - if: '$DOCS_BOT_TOKEN == null || $DOCS_PROJECT_PATH == null'
@@ -61,7 +126,7 @@ docs-mr:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "web"'
   before_script:
-    - !reference [.docs_base, before_script]
+    - !reference [.tools_base, before_script]
     # The site build is what proves the generated pages are valid MDX.
     - apt-get install -y -qq nodejs npm
     - node --version && npm --version
