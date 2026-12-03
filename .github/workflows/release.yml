@@ -28,6 +28,16 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # A replace directive points dt-go at a local or unreleased copy. The
+      # binary would build here only by accident, and nobody else could build
+      # the published source.
+      - name: Refuse replace directives
+        run: |
+          if grep -nE '^\s*replace\b' go.mod; then
+            echo "go.mod has a replace directive; release dt-go and require it instead."
+            exit 1
+          fi
+
       - name: Import GPG key
         uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
         id: import_gpg

@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -30,3 +30,23 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+      # The offline suites drive the Terraform CLI and need 1.7 or later.
+      # Installed from releases.hashicorp.com and checked against its checksums,
+      # rather than through another action that would need allow-listing.
+      - name: Install Terraform
+        env:
+          TERRAFORM_VERSION: 1.12.1
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_SHA256SUMS"
+          grep "terraform_${TERRAFORM_VERSION}_linux_amd64.zip" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -
+          unzip -q "terraform_${TERRAFORM_VERSION}_linux_amd64.zip" -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Unit tests and TestOffline* against fake APIs. The real-API tests skip
+      # themselves without TF_ACC, which is never set here: no API key belongs
+      # in a public workflow. They run from GitLab instead.
+      - name: Test
+        run: go test ./... -timeout=30m
