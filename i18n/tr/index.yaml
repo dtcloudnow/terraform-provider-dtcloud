@@ -11,9 +11,9 @@
   tr: |-
     Sağlayıcı DT Cloud API'siyle [`dt-go`](https://github.com/dtcloudnow/dt-go) SDK'sı üzerinden konuşur. Bu, [`dtctl`](https://docs.dtcloudnow.com/dtctl) komut satırı aracının kullandığı SDK'nın aynısıdır; bu yüzden iki araç da aynı API'yi görür ve aynı şekilde davranır.
 - en: |-
-    Terraform prompts for variables without a value. Keep the values in an uncommitted terraform.tfvars or use the DTCLOUD_* environment variables. The endpoint defaults to production.
+    Terraform prompts for variables without a value. Keep the values in an uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
   tr: |-
-    Terraform, değeri olmayan değişkenleri sorar. Değerleri commit edilmeyen bir terraform.tfvars dosyasında tutun ya da DTCLOUD_* ortam değişkenlerini kullanın. Adres varsayılan olarak üretim ortamıdır.
+    Terraform, değeri olmayan değişkenleri sorar. Değerleri commit edilmeyen bir terraform.tfvars dosyasında tutun ya da DTCLOUD_* ortam değişkenlerini kullanın.
 - en: |-
     **The `provider` block.** Explicit and version-controlled. Never write the secret key as a literal here -- reference a `variable` with no default and Terraform will prompt for it, or put it in a gitignored `terraform.tfvars`.
   tr: |-
@@ -51,9 +51,9 @@
   tr: |-
     API erişim anahtarı; x-api-access-key başlığıyla gönderilir.
 - en: |-
-    Base URL of the DT Cloud API, ending in /api/v1. Required: it decides which environment resources are created in, and the provider will not guess. Can come from DTCLOUD_API_URL or the configuration file instead.
+    Base URL of the DT Cloud API, ending in /api/v1. Defaults to production, `https://console.dt.net.tr/api/v1`; set it to work in another environment. Can come from DTCLOUD_API_URL or the configuration file instead.
   tr: |-
-    DT Cloud API'sinin /api/v1 ile biten temel URL'si. Ayarlanmazsa SDK'nın varsayılanı kullanılır.
+    DT Cloud API'sinin /api/v1 ile biten temel URL'si. Varsayılanı üretim ortamıdır, `https://console.dt.net.tr/api/v1`; başka bir ortamda çalışmak için ayarlayın. DTCLOUD_API_URL ortam değişkeninden ya da yapılandırma dosyasından da gelebilir.
 - en: |-
     Path to the configuration file. Defaults to config.yaml in this machine's configuration directory, under terraform-provider-dtcloud.
   tr: |-
@@ -218,3 +218,11 @@
     Address of the object storage service: Endpoint under API Information on the S3 product's Authentication Info tab. Falls back to `DTCLOUD_S3_ENDPOINT`.
   tr: |-
     Nesne depolama hizmetinin adresi: S3 ürününün Authentication Info sekmesinde API Information altındaki Endpoint. Verilmezse `DTCLOUD_S3_ENDPOINT` kullanılır.
+- en: |-
+    An `api_endpoint` that none of them supplies is production, `https://console.dt.net.tr/api/v1`. Set it in any of them to work in another environment.
+  tr: |-
+    Hiçbirinin vermediği `api_endpoint` üretim ortamıdır, `https://console.dt.net.tr/api/v1`. Başka bir ortamda çalışmak için bunlardan herhangi birinde ayarlayın.
+- en: |-
+    Production. Change it to work in another environment; left out of the provider block, api_endpoint is production too.
+  tr: |-
+    Üretim ortamı. Başka bir ortamda çalışmak için değiştirin; provider bloğunda verilmezse api_endpoint yine üretim ortamıdır.

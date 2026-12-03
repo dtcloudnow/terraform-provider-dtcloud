@@ -9,7 +9,6 @@ terraform {
 
 # Terraform prompts for variables without a value. Keep the values in an
 # uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
-# The endpoint defaults to production.
 variable "dtcloud_access_key" {
   type = string
 }
@@ -23,6 +22,8 @@ variable "dtcloud_region_id" {
   type = string
 }
 
+# Production. Change it to work in another environment; left out of the
+# provider block, api_endpoint is production too.
 variable "dtcloud_api_url" {
   type    = string
   default = "https://console.dt.net.tr/api/v1"
