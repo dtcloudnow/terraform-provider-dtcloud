@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.0.1 (Unreleased)
+## 26.0.1
 
 NOTES:
 
@@ -59,6 +59,10 @@ FEATURES:
 
 ENHANCEMENTS:
 
+* provider: `api_endpoint` defaults to production,
+  `https://console.dt.net.tr/api/v1`, instead of being required. Set it, or
+  `DTCLOUD_API_URL` or the configuration file's `base_url`, to work in another
+  environment.
 * data-source/dtcloud_projects: `active_project_id` and `active_project_name`
   report the project the provider actually works in.
 * resource/dtcloud_image: New `source_snapshot_id` argument to build an image from

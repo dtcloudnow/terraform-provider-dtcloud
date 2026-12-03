@@ -91,7 +91,6 @@ terraform {
 
 # Terraform prompts for variables without a value. Keep the values in an
 # uncommitted terraform.tfvars or use the DTCLOUD_* environment variables.
-# The endpoint defaults to production.
 variable "dtcloud_access_key" {
   type = string
 }
@@ -105,6 +104,8 @@ variable "dtcloud_region_id" {
   type = string
 }
 
+# Production. Change it to work in another environment; left out of the
+# provider block, api_endpoint is production too.
 variable "dtcloud_api_url" {
   type    = string
   default = "https://console.dt.net.tr/api/v1"
@@ -158,6 +159,9 @@ supplies it; `project_id` comes only from the first two, as "Projects" below exp
 
    The file holds a secret key, so it must be owner-readable only. The provider tightens a
    too-permissive file at its own default path and warns about one elsewhere.
+
+An `api_endpoint` that none of them supplies is production, `https://console.dt.net.tr/api/v1`. Set it
+in any of them to work in another environment.
 
 The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary
 into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started"
@@ -291,7 +295,7 @@ region does not count; there the API uses the region's first project.
 ### Optional
 
 - `access_key` (String) API access key, sent as the x-api-access-key header.
-- `api_endpoint` (String) Base URL of the DT Cloud API, ending in /api/v1. Required: it decides which environment resources are created in, and the provider will not guess. Can come from DTCLOUD_API_URL or the configuration file instead.
+- `api_endpoint` (String) Base URL of the DT Cloud API, ending in /api/v1. Defaults to production, `https://console.dt.net.tr/api/v1`; set it to work in another environment. Can come from DTCLOUD_API_URL or the configuration file instead.
 - `config_file` (String) Path to the configuration file. Defaults to config.yaml in this machine's configuration directory, under terraform-provider-dtcloud.
 - `profile` (String) Which account in the configuration file to use. Defaults to the file's `default_profile`, then to `default`.
 - `project_id` (String) Project to work in. Required when the key reaches more than one project in the region: the provider then refuses to start without it, and its error lists the projects with their ids. The API keeps one selected project per user, the same one the console shows, so the provider switches that selection to this project when it is configured. With a single project it can be left out. Read from here or `DTCLOUD_PROJECT_ID`, never from the configuration file: the project belongs to the configuration, so that each configuration on a machine can work in its own.

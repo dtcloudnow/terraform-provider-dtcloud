@@ -59,9 +59,9 @@
   tr: |-
     Ya da ortam değişkenleri; CI'ın kullanması gereken budur
 - en: |-
-    These override the configuration file, so a build agent never picks up a developer's account.
+    These override the configuration file, so a build agent never picks up a developer's account. `DTCLOUD_API_URL` can be left out for production.
   tr: |-
-    Bunlar yapılandırma dosyasını geçersiz kılar; böylece bir derleme ajanı asla bir geliştiricinin hesabını kullanmaz.
+    Bunlar yapılandırma dosyasını geçersiz kılar; böylece bir derleme ajanı asla bir geliştiricinin hesabını kullanmaz. Üretim ortamı için `DTCLOUD_API_URL` verilmeyebilir.
 - en: |-
     **Keep credentials out of your `.tf` files.** Anything written there goes into version control, and `terraform.tfstate` is not encrypted either. Any of the three ways above keeps both clean.
   tr: |-
@@ -215,9 +215,9 @@
   tr: |-
     project_id = "..." # yalnızca anahtarınız birden fazla projeye erişiyorsa
 - en: |-
-    The endpoint has a default, the DT Cloud console's API, so only the other three are asked for.
+    `dtcloud_api_url` has a default, so Terraform does not ask for it: production, `https://console.dt.net.tr/api/v1`, which is also what the provider uses when `api_endpoint` is left out. Change it to work in another environment, such as a test environment.
   tr: |-
-    Adresin bir varsayılanı var, DT Cloud konsolunun API'si; bu yüzden yalnızca diğer üçü sorulur.
+    `dtcloud_api_url` değişkeninin bir varsayılanı olduğu için Terraform onu sormaz: üretim ortamı, `https://console.dt.net.tr/api/v1`. Provider da `api_endpoint` verilmediğinde bu adresi kullanır. Test ortamı gibi başka bir ortamda çalışmak için değiştirin.
 - en: |-
     The provider carries a `configure` command.
   tr: |-
@@ -270,3 +270,7 @@
     the S3 product's Product ID under My Products
   tr: |-
     My Products altındaki S3 ürününün Product ID değeri
+- en: |-
+    production; change it for another environment
+  tr: |-
+    üretim ortamı; başka bir ortam için değiştirin

@@ -63,13 +63,15 @@ terraform apply
 |----------------|----------------------|-------------------------------------------------|
 | `access_key`   | `DTCLOUD_ACCESS_KEY` |                                                 |
 | `secret_key`   | `DTCLOUD_SECRET_KEY` | Sensitive.                                      |
-| `api_endpoint` | `DTCLOUD_API_URL`    | Base URL of the API, ending in `/api/v1`.       |
+| `api_endpoint` | `DTCLOUD_API_URL`    | Base URL of the API; defaults to production.    |
 | `region_id`    | `DTCLOUD_REGION_ID`  | The region every call is made in.               |
 | `project_id`   | `DTCLOUD_PROJECT_ID` | The project to work in; not from the file.      |
 
-The first four are always required. There are three ways to supply them; values resolve highest first
-from the `provider` block, the environment, and the configuration file. Whichever you use, keep
-credentials out of your `.tf` files, which end up in version control.
+`access_key`, `secret_key` and `region_id` are always required. `api_endpoint` defaults to
+production, `https://console.dt.net.tr/api/v1`; set it to work in another environment. There are
+three ways to supply them; values resolve highest first from the `provider` block, the environment,
+and the configuration file. Whichever you use, keep credentials out of your `.tf` files, which end
+up in version control.
 
 `project_id` is required as soon as the key reaches more than one project in the region; with a
 single project it can be left out. Without it the provider refuses to start, and its error lists the
@@ -108,7 +110,7 @@ variable "dtcloud_region_id" {
 
 variable "dtcloud_api_url" {
   type    = string
-  default = "https://console.dt.net.tr/api/v1"
+  default = "https://console.dt.net.tr/api/v1" # production; change it for another environment
 }
 
 provider "dtcloud" {
@@ -119,9 +121,9 @@ provider "dtcloud" {
 }
 ```
 
-The endpoint has a default, the DT Cloud console's API, so only the other three are asked for. To
-stop being asked on every run, put the values in a
-`terraform.tfvars` next to your configuration and add that file to `.gitignore`:
+`dtcloud_api_url` has a default, production, so Terraform does not ask for it; change it to work in
+another environment. To stop being asked on every run, put the values in a `terraform.tfvars` next
+to your configuration and add that file to `.gitignore`:
 
 ```hcl
 dtcloud_access_key = "..."
@@ -138,8 +140,10 @@ developer's account:
 export DTCLOUD_ACCESS_KEY="..."
 export DTCLOUD_SECRET_KEY="..."
 export DTCLOUD_REGION_ID="2"
-export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1"
+export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1" # production; change it for another environment
 ```
+
+`DTCLOUD_API_URL` can be left out for production.
 
 ## Examples
 

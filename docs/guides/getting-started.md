@@ -92,7 +92,7 @@ variable "dtcloud_region_id" {
 
 variable "dtcloud_api_url" {
   type    = string
-  default = "https://console.dt.net.tr/api/v1"
+  default = "https://console.dt.net.tr/api/v1" # production; change it for another environment
 }
 
 provider "dtcloud" {
@@ -103,7 +103,9 @@ provider "dtcloud" {
 }
 ```
 
-The endpoint has a default, the DT Cloud console's API, so only the other three are asked for. Put
+`dtcloud_api_url` has a default, so Terraform does not ask for it: production,
+`https://console.dt.net.tr/api/v1`, which is also what the provider uses when `api_endpoint` is left
+out. Change it to work in another environment, such as a test environment. Put
 the values in `terraform.tfvars` once you tire of typing them, and add that file to your
 `.gitignore`.
 
@@ -113,10 +115,11 @@ the values in `terraform.tfvars` once you tire of typing them, and add that file
 export DTCLOUD_ACCESS_KEY="..."
 export DTCLOUD_SECRET_KEY="..."
 export DTCLOUD_REGION_ID="2"
-export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1"
+export DTCLOUD_API_URL="https://console.dt.net.tr/api/v1" # production; change it for another environment
 ```
 
 These override the configuration file, so a build agent never picks up a developer's account.
+`DTCLOUD_API_URL` can be left out for production.
 
 ### If your key reaches more than one project
 

@@ -10,7 +10,7 @@ terraform {
 # `terraform-provider-dtcloud configure` once:
 #   export DTCLOUD_ACCESS_KEY=...
 #   export DTCLOUD_SECRET_KEY=...
-#   export DTCLOUD_API_URL=<DT Cloud API base URL, ending in /api/v1>
+#   export DTCLOUD_API_URL=https://console.dt.net.tr/api/v1   # production; change it for another environment
 #   export DTCLOUD_REGION_ID=<region id>
 #
 # project_id is required when the key reaches more than one project in the

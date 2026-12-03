@@ -119,6 +119,9 @@ supplies it; `project_id` comes only from the first two, as "Projects" below exp
    The file holds a secret key, so it must be owner-readable only. The provider tightens a
    too-permissive file at its own default path and warns about one elsewhere.
 
+An `api_endpoint` that none of them supplies is production, `https://console.dt.net.tr/api/v1`. Set it
+in any of them to work in another environment.
+
 The provider binary doubles as its own setup command, `configure`. Terraform downloads the binary
 into the configuration's `.terraform` folder rather than onto your `PATH`; the "Getting started"
 guide shows how to run it from there. It prompts for the access key, secret key and region,

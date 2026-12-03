@@ -16,6 +16,10 @@ import (
 	"github.com/dtcloudnow/terraform-provider-dtcloud/dtcloud/internal/wait"
 )
 
+// DefaultAPIEndpoint is the production API, used when no endpoint is given.
+// Other environments set api_endpoint, DTCLOUD_API_URL or the file's base_url.
+const DefaultAPIEndpoint = "https://console.dt.net.tr/api/v1"
+
 // Config holds the raw provider-level settings from the Terraform provider block
 // or their environment fallbacks, plus where to look for the configuration file.
 type Config struct {
@@ -154,7 +158,8 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 				"     It prompts, checks the credentials against the API, and writes\n"+
 				"     %s\n\n"+
 				"  2. Export them, which is what CI should do:\n\n"+
-				"       DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_REGION_ID, DTCLOUD_API_URL\n\n"+
+				"       DTCLOUD_ACCESS_KEY, DTCLOUD_SECRET_KEY, DTCLOUD_REGION_ID, and\n"+
+				"       DTCLOUD_API_URL for an environment other than production\n\n"+
 				"  3. Put them in the provider block, ideally through variables so they stay\n"+
 				"     out of version control.",
 			setupCommand(), path)
@@ -168,16 +173,8 @@ func (c *Config) Client() (client *CombinedConfig, warnings []string, err error)
 			path, setupCommand())
 	}
 
-	// Required on purpose: an empty endpoint would fall back to the SDK's
-	// default environment and the mistake would only show up much later.
 	if endpoint == "" {
-		return nil, warnings, fmt.Errorf(
-			"`api_endpoint` must be set. It decides which environment every resource is\n"+
-				"created in, so the provider will not infer it. Set it in the provider block,\n"+
-				"export DTCLOUD_API_URL, add `base_url` under `api` in %s, or run:\n\n"+
-				"    %s\n\n"+
-				"which records the endpoint it verified your credentials against.",
-			path, setupCommand())
+		endpoint = DefaultAPIEndpoint
 	}
 
 	opts := []dtgo.ClientOpt{
